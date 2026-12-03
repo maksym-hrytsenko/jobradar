@@ -1,8 +1,8 @@
 import pytest
 
-from lovec.models import Level, RawJob, WorkMode
-from lovec.normalize import normalize
-from lovec.normalize.fields import (
+from jobradar.models import Level, RawJob, WorkMode
+from jobradar.normalize import normalize
+from jobradar.normalize.fields import (
     canonical_city,
     detect_city,
     detect_language,
@@ -10,8 +10,8 @@ from lovec.normalize.fields import (
     detect_work_mode,
     parse_salary_text,
 )
-from lovec.normalize.skills import extract_skills
-from lovec.normalize.text import contains_keyword, fold, html_to_text
+from jobradar.normalize.skills import extract_skills
+from jobradar.normalize.text import contains_keyword, fold, html_to_text
 
 
 @pytest.mark.parametrize(

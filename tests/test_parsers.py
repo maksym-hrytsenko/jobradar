@@ -2,9 +2,9 @@ import gzip
 import json
 from pathlib import Path
 
-from lovec.models import Employment, WorkMode
-from lovec.sources import ats, jobscz, jobstack, jooble, mpsv, startupjobs
-from lovec.sources.jsonld import find_job_postings
+from jobradar.models import Employment, WorkMode
+from jobradar.sources import ats, jobscz, jobstack, jooble, mpsv, startupjobs
+from jobradar.sources.jsonld import find_job_postings
 
 FIX = Path(__file__).parent / "fixtures"
 

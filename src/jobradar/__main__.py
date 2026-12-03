@@ -1,4 +1,4 @@
-"""Command line: lovec run | simulate | check-sources | healthcheck."""
+"""Command line: jobradar run | simulate | check-sources | healthcheck."""
 
 from __future__ import annotations
 
@@ -129,7 +129,7 @@ def cmd_healthcheck(_args) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="lovec", description="Telegram bot with Czech job vacancies")
+    parser = argparse.ArgumentParser(prog="jobradar", description="Telegram bot with Czech job vacancies")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("run", help="run the bot").set_defaults(func=cmd_run)
     sim = sub.add_parser("simulate", help="show what simulated vacancies would look like")

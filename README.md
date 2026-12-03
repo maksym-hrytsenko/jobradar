@@ -1,6 +1,6 @@
-# Lovec
+# Job Radar CZ
 
-Особистий Telegram-бот, який збирає вакансії з чеських сайтів і надсилає ті, що підходять під профіль: AI Engineer, ML Engineer, MLOps, Data, DevOps, Python, стажування (internship, trainee) і junior-позиції. «Lovec» чеською означає «мисливець».
+Особистий Telegram-бот, який збирає вакансії з чеських сайтів і надсилає ті, що підходять під профіль: AI Engineer, ML Engineer, MLOps, Data, DevOps, Python, стажування (internship, trainee) і junior-позиції. Telegram: [@jobradar_cz_bot](https://t.me/jobradar_cz_bot).
 
 Бот відповідає лише своєму власнику (`TELEGRAM_OWNER_ID`), іншим не відповідає взагалі.
 
@@ -13,18 +13,18 @@
 - **Надсилає** дайджест раз на день або одразу, з тихими годинами, у розширеному або короткому форматі. Одна вакансія не приходить двічі.
 - **Перекладає опис** за кнопкою «🌐 Переклад» (DeepL Free або Claude Haiku), з кешем.
 - **Кнопки «👍 Цікавить» і «👎 Не цікавить»** записують рішення в базу (список: `/liked`).
-- **Тестовий режим** із вигаданими вакансіями: `/test` у боті, `lovec simulate` у терміналі або `SIMULATE=1`.
+- **Тестовий режим** із вигаданими вакансіями: `/test` у боті, `jobradar simulate` у терміналі або `SIMULATE=1`.
 
 ## Швидкий старт (локально)
 
 ```sh
-git clone https://github.com/maksym-hrytsenko/lovec.git
-cd lovec
+git clone https://github.com/maksym-hrytsenko/jobradar.git
+cd jobradar
 make install                 # .venv + залежності + pytest
 cp .env.example .env         # впишіть TELEGRAM_BOT_TOKEN і TELEGRAM_OWNER_ID
 make test                    # тести без мережі
-.venv/bin/lovec simulate     # як виглядатимуть повідомлення (без Telegram і сайтів)
-.venv/bin/lovec check-sources  # один прохід по реальних джерелах, нічого не зберігає
+.venv/bin/jobradar simulate     # як виглядатимуть повідомлення (без Telegram і сайтів)
+.venv/bin/jobradar check-sources  # один прохід по реальних джерелах, нічого не зберігає
 make run                     # запуск бота
 ```
 
@@ -75,7 +75,7 @@ make run                     # запуск бота
 ## Структура
 
 ```
-src/lovec/
+src/jobradar/
   sources/      джерела (один файл на джерело, реєстр @register)
   normalize/    поля: рівень, місто, навички, зарплата, мова
   dedup.py      дублікати між сайтами

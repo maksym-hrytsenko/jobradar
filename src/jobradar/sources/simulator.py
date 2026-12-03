@@ -1,6 +1,6 @@
 """Simulated vacancies: test filters, deduplication and message format without real sites.
 
-Used by `lovec simulate` (prints what would be sent), by the bot's /test command and when
+Used by `jobradar simulate` (prints what would be sent), by the bot's /test command and when
 SIMULATE=1. All companies and vacancies here are invented.
 """
 

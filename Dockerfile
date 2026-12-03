@@ -8,12 +8,12 @@ COPY src ./src
 COPY config ./config
 ARG EXTRAS=""
 RUN pip install --no-cache-dir ".${EXTRAS}" \
-    && useradd --create-home --uid 1000 lovec \
-    && mkdir -p /app/data && chown lovec:lovec /app/data
+    && useradd --create-home --uid 1000 jobradar \
+    && mkdir -p /app/data && chown jobradar:jobradar /app/data
 
-USER lovec
+USER jobradar
 ENV DATA_DIR=/app/data SOURCES_FILE=/app/config/sources.toml
 VOLUME ["/app/data"]
 
-HEALTHCHECK --interval=2m --timeout=10s --start-period=90s CMD ["lovec", "healthcheck"]
-CMD ["lovec", "run"]
+HEALTHCHECK --interval=2m --timeout=10s --start-period=90s CMD ["jobradar", "healthcheck"]
+CMD ["jobradar", "run"]

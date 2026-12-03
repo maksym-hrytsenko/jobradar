@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# Deploy a version of Lovec on the server.
+# Deploy a version of Job Radar CZ on the server.
 # Usage (as root): deploy.sh [branch-or-tag]   (default: main)
 set -euo pipefail
 
-APP_DIR=/home/bot/lovec
+APP_DIR=/home/bot/jobradar
 REF="${1:-main}"
 
 as_bot() { sudo -u bot -H bash -c "cd '$APP_DIR' && $1"; }
 
 echo "==> Backing up the database"
-if [ -f "$APP_DIR/data/lovec.db" ]; then
-    as_bot "mkdir -p data/backups && sqlite3 data/lovec.db \".backup data/backups/lovec-\$(date +%Y%m%d-%H%M%S).db\" \
+if [ -f "$APP_DIR/data/jobradar.db" ]; then
+    as_bot "mkdir -p data/backups && sqlite3 data/jobradar.db \".backup data/backups/jobradar-\$(date +%Y%m%d-%H%M%S).db\" \
         && ls -1t data/backups/*.db | tail -n +8 | xargs -r rm --"
 fi
 
@@ -34,18 +34,18 @@ fi
 as_bot "mkdir -p data"
 
 echo "==> Checking sources from this server"
-as_bot ".venv/bin/lovec check-sources" || echo "(some sources failed, see above; the bot skips them and retries)"
+as_bot ".venv/bin/jobradar check-sources" || echo "(some sources failed, see above; the bot skips them and retries)"
 
 echo "==> Restarting the bot"
-cp "$APP_DIR/deploy/lovec.service" /etc/systemd/system/lovec.service
+cp "$APP_DIR/deploy/jobradar.service" /etc/systemd/system/jobradar.service
 systemctl daemon-reload
-systemctl enable --quiet lovec
-systemctl restart lovec
+systemctl enable --quiet jobradar
+systemctl restart jobradar
 sleep 75  # the first heartbeat is written within a minute
 
-if ! (systemctl is-active --quiet lovec && as_bot ".venv/bin/lovec healthcheck"); then
-    echo "!!! Lovec is NOT healthy. Last log lines:"
-    journalctl -u lovec -n 30 --no-pager
+if ! (systemctl is-active --quiet jobradar && as_bot ".venv/bin/jobradar healthcheck"); then
+    echo "!!! Job Radar CZ is NOT healthy. Last log lines:"
+    journalctl -u jobradar -n 30 --no-pager
     exit 1
 fi
-echo "==> Lovec $(as_bot 'git rev-parse --short HEAD') is running"
+echo "==> Job Radar CZ $(as_bot 'git rev-parse --short HEAD') is running"

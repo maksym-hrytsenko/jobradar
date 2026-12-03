@@ -1,9 +1,9 @@
-from lovec.filters import match
-from lovec.models import Level, RawJob, WorkMode
-from lovec.normalize import normalize
-from lovec.pipeline import ingest, refilter_recent
-from lovec.preferences import Preferences, in_quiet_hours, parse_time
-from lovec.sources.simulator import simulated_jobs
+from jobradar.filters import match
+from jobradar.models import Level, RawJob, WorkMode
+from jobradar.normalize import normalize
+from jobradar.pipeline import ingest, refilter_recent
+from jobradar.preferences import Preferences, in_quiet_hours, parse_time
+from jobradar.sources.simulator import simulated_jobs
 
 
 def job(title, *, description="", location="Praha", company="Firma", **kw):

@@ -4,14 +4,14 @@ from zoneinfo import ZoneInfo
 
 from conftest import OWNER
 
-from lovec.delivery.formatter import format_job, format_salary, job_keyboard
-from lovec.delivery.notifier import Notifier
-from lovec.delivery.telegram import split_text
-from lovec.models import RawJob, Salary
-from lovec.normalize import normalize
-from lovec.pipeline import ingest
-from lovec.preferences import Preferences
-from lovec.sources.simulator import simulated_jobs
+from jobradar.delivery.formatter import format_job, format_salary, job_keyboard
+from jobradar.delivery.notifier import Notifier
+from jobradar.delivery.telegram import split_text
+from jobradar.models import RawJob, Salary
+from jobradar.normalize import normalize
+from jobradar.pipeline import ingest
+from jobradar.preferences import Preferences
+from jobradar.sources.simulator import simulated_jobs
 
 TZ = "Europe/Prague"
 

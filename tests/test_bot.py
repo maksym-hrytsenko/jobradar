@@ -3,13 +3,13 @@ import asyncio
 import httpx
 from conftest import OWNER
 
-from lovec.bot.handlers import BotHandlers
-from lovec.delivery.notifier import Notifier
-from lovec.http import PoliteClient
-from lovec.models import RawJob
-from lovec.pipeline import Pipeline, ingest, load_prefs
-from lovec.preferences import Preferences
-from lovec.translate import Translator
+from jobradar.bot.handlers import BotHandlers
+from jobradar.delivery.notifier import Notifier
+from jobradar.http import PoliteClient
+from jobradar.models import RawJob
+from jobradar.pipeline import Pipeline, ingest, load_prefs
+from jobradar.preferences import Preferences
+from jobradar.translate import Translator
 
 
 class FakeProvider:
@@ -52,7 +52,7 @@ def test_start_and_help(db, tg):
     bot = make_bot(db, tg)
     run(bot.handle_update(msg("/start")))
     run(bot.handle_update(msg("/help")))
-    assert "Lovec" in tg.sent[0]["text"]
+    assert "Job Radar CZ" in tg.sent[0]["text"]
     assert "/include" in tg.sent[1]["text"]
     assert db.get_setting("preferences") is not None
 

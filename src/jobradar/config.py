@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_USER_AGENT = "lovec/0.1 (personal job alerts bot)"
+DEFAULT_USER_AGENT = "jobradar/0.1 (personal job alerts bot)"
 
 
 def _load_dotenv(path: Path) -> None:
@@ -55,7 +55,7 @@ class Config:
 
     @property
     def db_path(self) -> Path:
-        return self.data_dir / "lovec.db"
+        return self.data_dir / "jobradar.db"
 
     @classmethod
     def from_env(cls, *, require_telegram: bool = True) -> Config:

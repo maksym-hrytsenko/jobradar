@@ -8,10 +8,10 @@ test:
 	.venv/bin/pytest -q
 
 simulate:
-	.venv/bin/lovec simulate
+	.venv/bin/jobradar simulate
 
 check-sources:
-	.venv/bin/lovec check-sources
+	.venv/bin/jobradar check-sources
 
 run:
-	.venv/bin/lovec run
+	.venv/bin/jobradar run

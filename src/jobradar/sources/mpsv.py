@@ -176,7 +176,7 @@ async def parse_file_isolated(path: Path) -> list[RawJob]:
     fragmentation), so a child does it and prints only the ~1,000 IT items as JSON.
     """
     proc = await asyncio.create_subprocess_exec(
-        sys.executable, "-m", "lovec.sources.mpsv", str(path),
+        sys.executable, "-m", "jobradar.sources.mpsv", str(path),
         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
     )
     out, err = await proc.communicate()

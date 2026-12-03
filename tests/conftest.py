@@ -2,7 +2,7 @@ import itertools
 
 import pytest
 
-from lovec.storage import Database
+from jobradar.storage import Database
 
 OWNER = 111
 

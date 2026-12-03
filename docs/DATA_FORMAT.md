@@ -23,7 +23,7 @@
 
 Значення `source`: `mpsv`, `startupjobs`, `jobstack`, `ats`, `jooble`, `jobscz`, `simulator`.
 
-## База даних (`data/lovec.db`, SQLite)
+## База даних (`data/jobradar.db`, SQLite)
 
 | Таблиця | Ключ | Вміст |
 |---|---|---|

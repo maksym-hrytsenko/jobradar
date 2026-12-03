@@ -5,9 +5,9 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-from lovec.http import Blocked, PoliteClient
-from lovec.logging_setup import RedactFilter
-from lovec.translate import ClaudeProvider, DeepLProvider, TranslationError, Translator, trim_for_translation
+from jobradar.http import Blocked, PoliteClient
+from jobradar.logging_setup import RedactFilter
+from jobradar.translate import ClaudeProvider, DeepLProvider, TranslationError, Translator, trim_for_translation
 
 
 def run(coro):
@@ -97,7 +97,7 @@ def test_translator_cache(db):
 
 
 def _client(handler):
-    return PoliteClient(httpx.AsyncClient(transport=httpx.MockTransport(handler)), "lovec-test", min_interval=0)
+    return PoliteClient(httpx.AsyncClient(transport=httpx.MockTransport(handler)), "jobradar-test", min_interval=0)
 
 
 def test_robots_disallow_is_respected():
@@ -148,7 +148,7 @@ def test_user_agent_is_sent():
         return httpx.Response(404 if request.url.path == "/robots.txt" else 200)
 
     run(_client(handler).get("https://example.cz/x"))
-    assert set(agents) == {"lovec-test"}
+    assert set(agents) == {"jobradar-test"}
 
 
 def test_log_redaction():

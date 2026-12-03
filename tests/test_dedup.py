@@ -1,6 +1,6 @@
-from lovec.dedup import dedup_key, is_fuzzy_duplicate, normalize_company, normalize_title
-from lovec.models import RawJob
-from lovec.normalize import normalize
+from jobradar.dedup import dedup_key, is_fuzzy_duplicate, normalize_company, normalize_title
+from jobradar.models import RawJob
+from jobradar.normalize import normalize
 
 
 def test_company_normalization():
@@ -51,7 +51,7 @@ def test_storage_same_listing_seen_again_is_not_new(db):
 
 
 def test_storage_merge_fills_missing_salary(db):
-    from lovec.models import Salary
+    from jobradar.models import Salary
 
     job_id, _ = db.upsert_job(_job("jobstack", "1", "Data Engineer"))
     db.upsert_job(_job("startupjobs", "2", "Data Engineer", salary=Salary(50000, 60000)))

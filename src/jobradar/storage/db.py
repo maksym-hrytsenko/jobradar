@@ -1,4 +1,4 @@
-"""SQLite storage. One file (data/lovec.db), schema migrations by `PRAGMA user_version`.
+"""SQLite storage. One file (data/jobradar.db), schema migrations by `PRAGMA user_version`.
 
 Tables:
   jobs          one row per unique vacancy (after deduplication)
