@@ -1,6 +1,6 @@
-# Job Radar CZ
+# Job Radar
 
-Особистий Telegram-бот, який збирає вакансії з чеських сайтів і надсилає ті, що підходять під профіль: AI Engineer, ML Engineer, MLOps, Data, DevOps, Python, стажування (internship, trainee) і junior-позиції. Telegram: [@jobradar_cz_bot](https://t.me/jobradar_cz_bot).
+Особистий Telegram-бот, який збирає вакансії з чеських сайтів і надсилає ті, що підходять під профіль: AI Engineer, ML Engineer, MLOps, Data, DevOps, Python, стажування (internship, trainee) і junior-позиції. Telegram: [@jobradar_daily_bot](https://t.me/jobradar_daily_bot).
 
 Бот відповідає лише своєму власнику (`TELEGRAM_OWNER_ID`), іншим не відповідає взагалі.
 

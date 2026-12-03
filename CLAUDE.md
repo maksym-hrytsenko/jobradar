@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Правила розробки **Job Radar CZ**: особистого Telegram-бота, який збирає вакансії з чеських сайтів (AI/ML Engineer, MLOps, Data, DevOps, Python, стажування, junior) і надсилає власнику ті, що підходять.
+Правила розробки **Job Radar**: особистого Telegram-бота, який збирає вакансії з чеських сайтів (AI/ML Engineer, MLOps, Data, DevOps, Python, стажування, junior) і надсилає власнику ті, що підходять.
 
 ## Мови
 

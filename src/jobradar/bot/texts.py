@@ -5,7 +5,7 @@ from __future__ import annotations
 TEXTS: dict[str, dict[str, str]] = {
     "uk": {
         "start": (
-            "👋 Привіт! Я <b>Job Radar CZ</b> — шукаю вакансії на чеських сайтах і надсилаю ті, що підходять.\n\n"
+            "👋 Привіт! Я <b>Job Radar</b> — шукаю вакансії на чеських сайтах і надсилаю ті, що підходять.\n\n"
             "Зараз стартовий профіль: AI/ML Engineer, MLOps, Data, DevOps, Python, стажування й junior.\n"
             "Режим: {mode}. Налаштування: /settings, усі команди: /help.\n"
             "Перевірити фільтри й вигляд повідомлень без реальних сайтів: /test"
@@ -147,7 +147,7 @@ TEXTS: dict[str, dict[str, str]] = {
     },
     "en": {
         "start": (
-            "👋 Hi! I'm <b>Job Radar CZ</b>: I watch Czech job sites and send the vacancies that fit.\n\n"
+            "👋 Hi! I'm <b>Job Radar</b>: I watch Czech job sites and send the vacancies that fit.\n\n"
             "Starting profile: AI/ML Engineer, MLOps, Data, DevOps, Python, internships and junior roles.\n"
             "Mode: {mode}. Settings: /settings, all commands: /help.\n"
             "Try filters and message format without real sites: /test"

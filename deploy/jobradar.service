@@ -1,6 +1,6 @@
-# systemd unit for Job Radar CZ on a server where apps run as the "bot" user from /home/bot/<app>.
+# systemd unit for Job Radar on a server where apps run as the "bot" user from /home/bot/<app>.
 [Unit]
-Description=Job Radar CZ: Czech job alerts Telegram bot
+Description=Job Radar: Czech job alerts Telegram bot
 After=network-online.target
 Wants=network-online.target
 

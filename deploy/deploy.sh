@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Deploy a version of Job Radar CZ on the server.
+# Deploy a version of Job Radar on the server.
 # Usage (as root): deploy.sh [branch-or-tag]   (default: main)
 set -euo pipefail
 
@@ -44,8 +44,8 @@ systemctl restart jobradar
 sleep 75  # the first heartbeat is written within a minute
 
 if ! (systemctl is-active --quiet jobradar && as_bot ".venv/bin/jobradar healthcheck"); then
-    echo "!!! Job Radar CZ is NOT healthy. Last log lines:"
+    echo "!!! Job Radar is NOT healthy. Last log lines:"
     journalctl -u jobradar -n 30 --no-pager
     exit 1
 fi
-echo "==> Job Radar CZ $(as_bot 'git rev-parse --short HEAD') is running"
+echo "==> Job Radar $(as_bot 'git rev-parse --short HEAD') is running"

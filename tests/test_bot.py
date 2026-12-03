@@ -52,7 +52,7 @@ def test_start_and_help(db, tg):
     bot = make_bot(db, tg)
     run(bot.handle_update(msg("/start")))
     run(bot.handle_update(msg("/help")))
-    assert "Job Radar CZ" in tg.sent[0]["text"]
+    assert "Job Radar" in tg.sent[0]["text"]
     assert "/include" in tg.sent[1]["text"]
     assert db.get_setting("preferences") is not None
 
