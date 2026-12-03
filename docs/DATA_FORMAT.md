@@ -1,0 +1,50 @@
+# Формат даних
+
+## Нормалізована вакансія (`models.Job`)
+
+| Поле | Тип | Приклад | Звідки |
+|---|---|---|---|
+| `title` | текст | `Junior ML Engineer` | джерело; HTML-сутності розкодовані |
+| `company` | текст | `Neuronka s.r.o.` | джерело |
+| `city` | текст або `""` | `Praha` | одне з 13 міст за словником (`normalize/fields.py: CITIES`); Prague → Praha |
+| `location` | текст | `Praha – Karlín` | як у джерелі, для показу |
+| `work_mode` | `onsite` / `hybrid` / `remote` / `unknown` | `hybrid` | структуровані дані джерела, інакше слова в заголовку, локації й описі |
+| `level` | `intern` / `junior` / `mid` / `senior` / `lead` / `unknown` | `junior` | заголовок; опис — лише для intern і junior |
+| `employment` | список: `full_time`, `part_time`, `contract`, `internship`, `temporary` | `["full_time"]` | schema.org `employmentType`, коди Úřad práce, слова (HPP, IČO, DPP…) |
+| `skills` | список, до 12 | `["Python", "PyTorch"]` | словник `normalize/skills.py` + навички від джерела |
+| `salary` | `{min, max, currency, period}` або немає | `{55000, 75000, "CZK", "month"}` | структуровані дані або текст «45 000 – 65 000 Kč / měsíc» |
+| `language` | `cs` / `en` / `unknown` | `cs` | частота службових слів і чеських літер |
+| `posted_at` | дата або немає | `2026-11-30` | джерело |
+| `url` | адреса | | джерело |
+| `source`, `source_id` | | `startupjobs`, `95223` | |
+| `description` | простий текст, до 20 000 символів | | HTML перетворено на текст |
+| `dedup_key` | `компанія\|заголовок` | `neuronka\|junior ml engineer` | `dedup.py` |
+| `extra` | JSON | `{"isco": "25121"}` | службові дані джерела |
+
+Значення `source`: `mpsv`, `startupjobs`, `jobstack`, `ats`, `jooble`, `jobscz`, `simulator`.
+
+## База даних (`data/lovec.db`, SQLite)
+
+| Таблиця | Ключ | Вміст |
+|---|---|---|
+| `jobs` | `id`; `dedup_key` унікальний | одна унікальна вакансія, усі поля вище; `first_seen`, `last_seen` |
+| `job_links` | `(source, source_id)` | кожне оголошення на кожному сайті → `job_id`; дублікати з інших сайтів |
+| `deliveries` | `job_id` | `status` (`pending`, `sent`, `skipped`), `reason` (чому відфільтровано), `matched` (слова, що збіглися), `sent_at`, `message_id` |
+| `decisions` | `job_id` | `interested` / `not_interested`, `decided_at` |
+| `translations` | `(job_id, lang)` | текст перекладу, провайдер |
+| `settings` | `key` | JSON: `preferences`, `telegram_offset`, `last_digest_date`, `heartbeat` |
+| `source_runs` | `source` | останній запуск, останній успіх, помилка, скільки отримано й нових |
+| `ai_usage` | `(day, provider)` | символи (DeepL) або токени (Claude), вартість у USD, кількість викликів |
+
+Причини в `deliveries.reason`: `match`, `exclude:<слово>`, `level:<рівень>`, `city:<місто>`, `remote-only:<формат>`, `remote-excluded`, `language:<мова>`, `no-include-match`, `level-word-only` (збіг лише за словом рівня, без технічних навичок), `requeued`, `at-send:<причина>`.
+
+Схема змінюється лише новою міграцією в `storage/db.py: SCHEMA` (номер у `PRAGMA user_version`).
+
+Корисні запити:
+
+```sql
+-- чому вакансії відфільтровано за останню добу
+SELECT reason, COUNT(*) FROM deliveries WHERE queued_at > datetime('now','-1 day') GROUP BY 1 ORDER BY 2 DESC;
+-- вакансії з кількох сайтів
+SELECT j.title, GROUP_CONCAT(l.source) FROM jobs j JOIN job_links l ON l.job_id = j.id GROUP BY j.id HAVING COUNT(*) > 1;
+```

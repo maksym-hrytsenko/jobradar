@@ -1,0 +1,92 @@
+# Lovec
+
+Особистий Telegram-бот, який збирає вакансії з чеських сайтів і надсилає ті, що підходять під профіль: AI Engineer, ML Engineer, MLOps, Data, DevOps, Python, стажування (internship, trainee) і junior-позиції. «Lovec» чеською означає «мисливець».
+
+Бот відповідає лише своєму власнику (`TELEGRAM_OWNER_ID`), іншим не відповідає взагалі.
+
+## Що вміє перша версія
+
+- **Збирає вакансії** з джерел, які дозволяють автоматичне читання: відкриті дані Úřad práce ČR, StartupJobs.cz, Jobstack.it, кар'єрні сторінки компаній через публічні API (Greenhouse, Lever, Workable, Recruitee, SmartRecruiters), Jooble API (з ключем). Jobs.cz реалізовано, але вимкнено. Чому так і що пропущено: [docs/SOURCES.md](docs/SOURCES.md).
+- **Нормалізує** заголовок, компанію, місто, формат роботи (офіс, гібрид, віддалено), навички, рівень, тип зайнятості, зарплату, мову вакансії, дату й джерело.
+- **Прибирає дублікати**: та сама вакансія з двох сайтів приходить одним повідомленням з позначкою «також: …».
+- **Фільтрує** за словами для пошуку й виключення, рівнями, містами, віддаленою роботою й мовою. Усе змінюється командами бота.
+- **Надсилає** дайджест раз на день або одразу, з тихими годинами, у розширеному або короткому форматі. Одна вакансія не приходить двічі.
+- **Перекладає опис** за кнопкою «🌐 Переклад» (DeepL Free або Claude Haiku), з кешем.
+- **Кнопки «👍 Цікавить» і «👎 Не цікавить»** записують рішення в базу (список: `/liked`).
+- **Тестовий режим** із вигаданими вакансіями: `/test` у боті, `lovec simulate` у терміналі або `SIMULATE=1`.
+
+## Швидкий старт (локально)
+
+```sh
+git clone https://github.com/maksym-hrytsenko/lovec.git
+cd lovec
+make install                 # .venv + залежності + pytest
+cp .env.example .env         # впишіть TELEGRAM_BOT_TOKEN і TELEGRAM_OWNER_ID
+make test                    # тести без мережі
+.venv/bin/lovec simulate     # як виглядатимуть повідомлення (без Telegram і сайтів)
+.venv/bin/lovec check-sources  # один прохід по реальних джерелах, нічого не зберігає
+make run                     # запуск бота
+```
+
+Як створити бота й де взяти кожен ключ: [docs/BOTFATHER.md](docs/BOTFATHER.md). Розгортання на сервері (systemd або Docker): [docs/DEPLOY.md](docs/DEPLOY.md).
+
+## Команди бота
+
+| Команда | Що робить |
+|---|---|
+| `/settings` | усі налаштування |
+| `/keywords` | слова для пошуку й виключення |
+| `/include mlops, ml engineer` | додати слова для пошуку |
+| `/exclude senior, sales` | додати виключення |
+| `/remove python` | прибрати слово з обох списків |
+| `/levels intern junior mid unknown` | рівні |
+| `/cities Praha, Brno` / `/cities all` | міста |
+| `/remote any\|only\|exclude` | віддалена робота |
+| `/vlang cs en unknown` | мова вакансій |
+| `/description on\|off` | шукати слова також в описі |
+| `/mode digest\|instant` | дайджест чи одразу |
+| `/digest 09:00` | час дайджесту |
+| `/quiet 22:00-08:00` / `/quiet off` | тихі години |
+| `/format full\|short` | формат повідомлень |
+| `/translate uk` | мова перекладу |
+| `/ui uk\|en` | мова інтерфейсу |
+| `/pause`, `/resume` | призупинити чи відновити надсилання |
+| `/status` | стан джерел і лічильники |
+| `/now` | перевірити джерела зараз |
+| `/send` | надіслати накопичене зараз |
+| `/liked` | вакансії з позначкою «цікавить» |
+| `/test` | тестові вакансії |
+| `/reset` | стартові налаштування |
+
+Детально про кожне налаштування: [docs/SETTINGS.md](docs/SETTINGS.md).
+
+## Документація
+
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): модулі, потік даних, як додати джерело, як вбудуються відгуки на вакансії
+- [docs/SOURCES.md](docs/SOURCES.md): джерела, robots.txt, умови використання, частота, якість даних
+- [docs/DATA_FORMAT.md](docs/DATA_FORMAT.md): поля вакансії й таблиці бази
+- [docs/SETTINGS.md](docs/SETTINGS.md): налаштування бота й змінні `.env`
+- [docs/DEPLOY.md](docs/DEPLOY.md): деплой, перевірка здоров'я, логи, бекапи
+- [docs/COSTS.md](docs/COSTS.md): вартість ШІ й перекладу, навантаження, ліміти Telegram і джерел
+- [docs/ROADMAP.md](docs/ROADMAP.md): що далі
+- [docs/BOTFATHER.md](docs/BOTFATHER.md): дані для BotFather і ключі
+- [CLAUDE.md](CLAUDE.md): правила розробки
+
+## Структура
+
+```
+src/lovec/
+  sources/      джерела (один файл на джерело, реєстр @register)
+  normalize/    поля: рівень, місто, навички, зарплата, мова
+  dedup.py      дублікати між сайтами
+  filters.py    відповідність профілю
+  pipeline.py   джерело -> нормалізація -> база -> фільтр -> черга
+  delivery/     Telegram API, формат повідомлень, дайджест/одразу
+  bot/          команди, кнопки, тексти
+  translate.py  переклад за кнопкою
+  storage/      SQLite
+  http.py       ввічливі запити (robots.txt, паузи, без обходу блокувань)
+config/sources.toml   які джерела ввімкнені й як часто
+deploy/               systemd і скрипт деплою
+tests/                тести (без мережі)
+```
