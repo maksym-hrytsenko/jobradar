@@ -11,11 +11,13 @@ import asyncio
 import gzip
 import json
 import logging
+import sys
 import tempfile
 from collections.abc import Iterator
 from pathlib import Path
 from typing import IO
 
+from ..http import FetchError
 from ..models import Employment, RawJob, Salary
 from .base import Source, SourceContext, register
 from .jsonld import parse_date
@@ -151,17 +153,56 @@ def item_to_raw(item: dict) -> RawJob | None:
     )
 
 
-def parse_file(path: Path) -> list[RawJob]:
-    jobs: list[RawJob] = []
+def is_it(item: dict) -> bool:
+    return _id(item.get("profeseCzIsco")).startswith(IT_ISCO_PREFIXES)
+
+
+def iter_it_items(path: Path) -> Iterator[dict]:
     with path.open("rb") as fh:
         compressed = fh.read(2) == b"\x1f\x8b"
     opener = gzip.open if compressed else open
     with opener(path, "rt", encoding="utf-8") as stream:
-        for item in iter_items(stream):
-            raw = item_to_raw(item)
-            if raw:
-                jobs.append(raw)
-    return jobs
+        yield from (item for item in iter_items(stream) if is_it(item))
+
+
+def parse_file(path: Path) -> list[RawJob]:
+    return [raw for raw in map(item_to_raw, iter_it_items(path)) if raw]
+
+
+async def parse_file_isolated(path: Path) -> list[RawJob]:
+    """Parse in a short-lived child process.
+
+    Decoding ~40,000 objects leaves the long-running bot ~60 MB larger for good (memory
+    fragmentation), so a child does it and prints only the ~1,000 IT items as JSON.
+    """
+    proc = await asyncio.create_subprocess_exec(
+        sys.executable, "-m", "lovec.sources.mpsv", str(path),
+        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+    )
+    out, err = await proc.communicate()
+    if proc.returncode != 0:
+        raise FetchError(f"mpsv parser failed: {err.decode(errors='replace')[-300:]}")
+    return [_from_wire(x) for x in json.loads(out)]
+
+
+def _to_wire(raw: RawJob) -> dict:
+    return {
+        "source_id": raw.source_id, "url": raw.url, "title": raw.title, "company": raw.company,
+        "location": raw.location, "description": raw.description,
+        "posted_at": raw.posted_at.isoformat() if raw.posted_at else None,
+        "salary": [raw.salary.min, raw.salary.max, raw.salary.period] if raw.salary else None,
+        "employment": [e.value for e in raw.employment], "language": raw.language, "extra": raw.extra,
+    }
+
+
+def _from_wire(x: dict) -> RawJob:
+    salary = Salary(x["salary"][0], x["salary"][1], "CZK", x["salary"][2]) if x["salary"] else None
+    return RawJob(
+        source="mpsv", source_id=x["source_id"], url=x["url"], title=x["title"], company=x["company"],
+        location=x["location"], description=x["description"], posted_at=parse_date(x["posted_at"]),
+        salary=salary, employment=[Employment(e) for e in x["employment"]], language=x["language"],
+        extra=x["extra"],
+    )
 
 
 @register
@@ -175,7 +216,10 @@ class MpsvSource(Source):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "volna-mista.json.gz"
             await ctx.http.download(url, path)
-            # ~1 s of CPU for the whole country: keep the event loop (Telegram polling) free.
-            jobs = await asyncio.to_thread(parse_file, path)
+            jobs = await parse_file_isolated(path)
         log.info("mpsv parsed", extra={"it_jobs": len(jobs)})
         return jobs
+
+
+if __name__ == "__main__":  # child process of parse_file_isolated
+    json.dump([_to_wire(raw) for raw in parse_file(Path(sys.argv[1]))], sys.stdout, ensure_ascii=False)

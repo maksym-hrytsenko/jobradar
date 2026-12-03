@@ -4,7 +4,6 @@ from lovec.normalize import normalize
 from lovec.pipeline import ingest, refilter_recent
 from lovec.preferences import Preferences, in_quiet_hours, parse_time
 from lovec.sources.simulator import simulated_jobs
-from lovec.storage import Database
 
 
 def job(title, *, description="", location="Praha", company="Firma", **kw):

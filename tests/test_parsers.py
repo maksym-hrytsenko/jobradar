@@ -135,3 +135,15 @@ def test_jooble_response():
     assert jobs[0].source_id == "77"
     assert jobs[0].salary.min == 60000
     assert jobs[0].extra["via"] == "example.cz"
+
+
+def test_mpsv_isolated_parse_matches_in_process(tmp_path):
+    import asyncio
+
+    path = tmp_path / "vm.json.gz"
+    path.write_bytes(gzip.compress((FIX / "mpsv_sample.json").read_bytes()))
+    child = asyncio.run(mpsv.parse_file_isolated(path))
+    direct = mpsv.parse_file(path)
+    assert [(j.source_id, j.title, j.salary, j.employment, j.location) for j in child] == [
+        (j.source_id, j.title, j.salary, j.employment, j.location) for j in direct
+    ]

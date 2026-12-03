@@ -1,7 +1,6 @@
 from lovec.dedup import dedup_key, is_fuzzy_duplicate, normalize_company, normalize_title
 from lovec.models import RawJob
 from lovec.normalize import normalize
-from lovec.storage import Database
 
 
 def test_company_normalization():
