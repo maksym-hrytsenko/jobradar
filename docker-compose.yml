@@ -1,0 +1,17 @@
+services:
+  lovec:
+    build:
+      context: .
+      args:
+        EXTRAS: ""          # "[ai]" for TRANSLATOR=claude
+    env_file: .env
+    volumes:
+      - ./data:/app/data
+      - ./config:/app/config:ro
+    restart: unless-stopped
+    mem_limit: 250m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

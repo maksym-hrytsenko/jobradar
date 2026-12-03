@@ -1,0 +1,61 @@
+# Which sources run and how often. Terms of use and reasons for each: docs/SOURCES.md.
+# interval_min: minutes between runs. Changing this file needs a bot restart.
+
+[http]
+min_interval = 3          # seconds between two requests to the same site (sources may ask for more)
+
+[sources.mpsv]            # Úřad práce ČR open data: official, daily, all of Czechia (IT professions only)
+enabled = true
+interval_min = 720        # the file changes once a day; twice a day catches it within 12 h
+
+[sources.startupjobs]     # sitemap + JobPosting JSON-LD of new matching offers
+enabled = true
+interval_min = 180
+max_details = 40          # at most this many offer pages per run
+min_interval = 4
+# Slug words that also open an offer page (titles are in the URL slug).
+extra_slug_words = ["ai", "ml", "data", "machine", "learning", "python", "devops", "mlops", "llm", "intern", "trainee", "junior", "absolvent", "staz"]
+
+[sources.jobstack]        # Jobstack.it listing page (personal use allowed by its terms)
+enabled = true
+interval_min = 240
+
+[sources.ats]             # company career pages through public ATS job-board APIs
+enabled = true
+interval_min = 360
+# Czech locations (and remote roles open to Europe) are kept.
+location_words = ["praha", "prague", "brno", "ostrava", "czech", "czechia", "cesko", "ceska republika"]
+# Add a company: open its careers page, find the board token in the URL
+# (boards.greenhouse.io/<token>, jobs.lever.co/<token>, apply.workable.com/<token>,
+#  <token>.recruitee.com, jobs.smartrecruiters.com/<token>) and add a block below.
+[[sources.ats.companies]]
+kind = "greenhouse"
+token = "purestorage"
+name = "Pure Storage"
+
+[[sources.ats.companies]]
+kind = "greenhouse"
+token = "emplifi"
+name = "Emplifi"
+
+[[sources.ats.companies]]
+kind = "greenhouse"
+token = "groupon"
+name = "Groupon"
+
+[[sources.ats.companies]]
+kind = "recruitee"
+token = "livesport"
+name = "Livesport"
+
+[sources.jooble]          # Jooble REST API; runs only when JOOBLE_API_KEY is set in .env
+enabled = true
+interval_min = 360
+host = "cz.jooble.org"
+location = ""
+max_queries = 8
+
+[sources.jobscz]          # Jobs.cz search pages. OFF: terms of use not verified (docs/SOURCES.md)
+enabled = false
+interval_min = 360
+max_queries = 8

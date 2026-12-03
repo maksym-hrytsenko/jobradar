@@ -1,0 +1,118 @@
+import pytest
+
+from lovec.models import Level, RawJob, WorkMode
+from lovec.normalize import normalize
+from lovec.normalize.fields import (
+    canonical_city,
+    detect_city,
+    detect_language,
+    detect_level,
+    detect_work_mode,
+    parse_salary_text,
+)
+from lovec.normalize.skills import extract_skills
+from lovec.normalize.text import contains_keyword, fold, html_to_text
+
+
+@pytest.mark.parametrize(
+    "title, expected",
+    [
+        ("Junior ML Engineer", Level.JUNIOR),
+        ("Stážista/ka v datovém týmu", Level.INTERN),
+        ("Data Science Intern", Level.INTERN),
+        ("Python Developer (Trainee)", Level.INTERN),
+        ("Senior Data Engineer", Level.SENIOR),
+        ("Sr. DevOps Engineer", Level.SENIOR),
+        ("Lead Machine Learning Engineer", Level.LEAD),
+        ("Junior Project Manager", Level.JUNIOR),
+        ("Medior Python vývojář", Level.MID),
+        ("MLOps Engineer", Level.UNKNOWN),
+        ("Absolvent IT", Level.JUNIOR),
+    ],
+)
+def test_level_from_title(title, expected):
+    assert detect_level(title) is expected
+
+
+def test_level_from_description_only_intern_or_junior():
+    assert detect_level("Data Engineer", "Pozice vhodná i pro absolventy a juniory, junior level") is Level.JUNIOR
+    assert detect_level("Data Engineer", "You will work with senior colleagues") is Level.UNKNOWN
+
+
+def test_work_mode():
+    assert detect_work_mode("Remote", "AI Engineer", "") is WorkMode.REMOTE
+    assert detect_work_mode("Praha", "Dev", "Možnost práce z domova 2 dny v týdnu") is WorkMode.HYBRID
+    assert detect_work_mode("Praha", "Dev", "Práce v kanceláři") is WorkMode.ONSITE
+    assert detect_work_mode("", "Dev", "") is WorkMode.UNKNOWN
+    assert detect_work_mode("Praha", "Dev", "", WorkMode.REMOTE) is WorkMode.REMOTE
+
+
+def test_city():
+    assert detect_city("Praha – Karlín") == "Praha"
+    assert detect_city("Prague, Czechia") == "Praha"
+    assert detect_city("Plzeň") == "Plzeň"
+    assert detect_city("Remote") == ""
+    assert canonical_city("prague") == "Praha"
+    assert canonical_city("kolín") == "Kolín"
+
+
+def test_language():
+    assert detect_language("Python vývojář", "Hledáme kolegu do týmu, nabízíme práci na projektech pro banky") == "cs"
+    assert detect_language("ML Engineer", "You will build our platform and work with the team") == "en"
+    assert detect_language("x", "", hint="en") == "en"
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("45 000 – 65 000 Kč / měsíc", (45000, 65000, "CZK", "month")),
+        ("až 200 000 Kč / měsíc", (None, 200000, "CZK", "month")),
+        ("od 55 000 Kč", (55000, None, "CZK", "month")),
+        ("500 Kč/h", (500, None, "CZK", "hour")),
+        ("4 000 EUR", (4000, None, "EUR", "month")),
+        ("1 200 000 Kč ročně", (1200000, None, "CZK", "year")),
+    ],
+)
+def test_salary_text(text, expected):
+    s = parse_salary_text(text)
+    assert (s.min, s.max, s.currency, s.period) == expected
+
+
+def test_salary_text_without_currency():
+    assert parse_salary_text("dle dohody") is None
+
+
+def test_skills_rules():
+    skills = extract_skills("MLOps Engineer", "Kubernetes, MLflow, Airflow; Python 3; AWS SageMaker; strojové učení")
+    for s in ("MLOps", "MLflow", "Airflow", "Python", "Kubernetes", "AWS", "Machine Learning"):
+        assert s in skills
+
+
+def test_skills_do_not_fold_czech_words():
+    # "růst" (growth) must not become the Rust language; "html" is not "ml".
+    assert extract_skills("Admin", "Nabízíme kariérní růst, HTML šablony") == []
+
+
+def test_keyword_matching_is_diacritics_insensitive():
+    text = fold("Stážista – Machine-Learning")
+    assert contains_keyword(text, "stazista")
+    assert contains_keyword(text, "machine learning")
+    assert not contains_keyword(fold("Javascript"), "java")
+    assert contains_keyword(fold("C++ developer"), "c++")
+
+
+def test_html_to_text():
+    assert html_to_text("<p>Ahoj</p><ul><li>Python</li><li>SQL</li></ul>&amp; víc") == "Ahoj\n\n• Python\n• SQL\n& víc"
+
+
+def test_normalize_end_to_end():
+    job = normalize(RawJob(source="x", source_id="1", url="https://e/1", title="Junior Data &amp; Engineer",
+                           company="  Firma  s.r.o. ", location="Brno",
+                           description="<p>Spark, Kafka, Python. Hybridní režim.</p>"))
+    assert job.title == "Junior Data & Engineer"
+    assert job.company == "Firma s.r.o."
+    assert job.city == "Brno"
+    assert job.level is Level.JUNIOR
+    assert job.work_mode is WorkMode.HYBRID
+    assert {"Spark", "Kafka", "Python"} <= set(job.skills)
+    assert job.dedup_key == "firma|junior data engineer"

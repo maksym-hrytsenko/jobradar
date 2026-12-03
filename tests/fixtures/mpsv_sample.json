@@ -1,0 +1,48 @@
+{
+  "polozky": [
+    {
+      "portalId": 90000001,
+      "id": "VolneMisto/90000001",
+      "datumVlozeni": "2026-11-30T00:00:00.000Z",
+      "mesicniMzdaDo": 70000,
+      "mesicniMzdaOd": 50000,
+      "pozadovanaProfese": {"cs": "Junior Python vývojář"},
+      "upresnujiciInformace": {"cs": "Vývoj interních nástrojů v Pythonu, Docker, Linux. Možnost home office."},
+      "urlAdresa": null,
+      "typMzdy": {"id": "TypMzdy/mesic"},
+      "mistoVykonuPrace": {
+        "typMistaVykonuPrace": {"id": "TypMistaVykonuPrace/adrprov"},
+        "obec": null,
+        "pracoviste": [{"nazev": "Kancelář", "adresa": {"kraj": {"id": "Kraj/116"}, "obec": {"id": "Obec/582786"}}}]
+      },
+      "zamestnavatel": {"ico": "00000000", "nazev": "Testovací Software s.r.o."},
+      "profeseCzIsco": {"id": "CzIsco/25121"},
+      "pracovnePravniVztahy": [{"id": "PracovnepravniVztah/plny"}],
+      "pozadovanaJazykovaZnalost": [{"jazyk": {"id": "Jazyk/anJ"}, "urovenZnalosti": {"id": "UrovenZnalostiJazyka/akt"}}]
+    },
+    {
+      "portalId": 90000002,
+      "id": "VolneMisto/90000002",
+      "datumVlozeni": "2026-11-29T00:00:00.000Z",
+      "mesicniMzdaOd": 25000,
+      "pozadovanaProfese": {"cs": "Pomocná pracovní síla"},
+      "typMzdy": {"id": "TypMzdy/mesic"},
+      "mistoVykonuPrace": {"typMistaVykonuPrace": {"id": "TypMistaVykonuPrace/obec"}, "obec": {"id": "Obec/554782"}},
+      "zamestnavatel": {"nazev": "Sklad s.r.o."},
+      "profeseCzIsco": {"id": "CzIsco/9412"},
+      "pracovnePravniVztahy": [{"id": "PracovnepravniVztah/plny"}]
+    },
+    {
+      "portalId": 90000003,
+      "id": "VolneMisto/90000003",
+      "datumVlozeni": "2026-11-28T00:00:00.000Z",
+      "pozadovanaProfese": {"cs": "Správce sítí"},
+      "typMzdy": {"id": "TypMzdy/mesic"},
+      "mistoVykonuPrace": {"typMistaVykonuPrace": {"id": "TypMistaVykonuPrace/obec"}, "obec": {"id": "Obec/999999"},
+                           "pracoviste": [{"adresa": {"kraj": {"id": "Kraj/132"}}}]},
+      "zamestnavatel": {"nazev": "Síťaři a.s."},
+      "profeseCzIsco": {"id": "CzIsco/35130"},
+      "pracovnePravniVztahy": [{"id": "PracovnepravniVztah/dpp"}]
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+# systemd unit for Lovec on a server where apps run as the "bot" user from /home/bot/<app>.
+[Unit]
+Description=Lovec Czech job alerts Telegram bot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=bot
+Group=bot
+WorkingDirectory=/home/bot/lovec
+EnvironmentFile=/home/bot/lovec/.env
+ExecStart=/home/bot/lovec/.venv/bin/lovec run
+Restart=always
+RestartSec=10
+# Hardening: read-only system and home, writable data directory only.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=true
+ReadWritePaths=/home/bot/lovec/data
+MemoryMax=250M
+
+[Install]
+WantedBy=multi-user.target

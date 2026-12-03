@@ -1,0 +1,158 @@
+import asyncio
+
+import httpx
+from conftest import OWNER
+
+from lovec.bot.handlers import BotHandlers
+from lovec.delivery.notifier import Notifier
+from lovec.http import PoliteClient
+from lovec.models import RawJob
+from lovec.pipeline import Pipeline, ingest, load_prefs
+from lovec.preferences import Preferences
+from lovec.translate import Translator
+
+
+class FakeProvider:
+    name = "fake"
+
+    def __init__(self):
+        self.calls = 0
+
+    async def translate(self, text, target, db):
+        self.calls += 1
+        return f"[{target}] {text}"
+
+
+def make_bot(db, tg, provider=None):
+    http = PoliteClient(httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(404))), "test")
+    pipeline = Pipeline(db, http, [], {})
+    translator = Translator(db, provider)
+    notifier = Notifier(db, tg, OWNER, "Europe/Prague", translate_enabled=translator.enabled, send_delay=0)
+    return BotHandlers(db, tg, OWNER, pipeline, notifier, translator)
+
+
+def msg(text, user=OWNER, chat_type="private"):
+    return {"update_id": 1, "message": {"text": text, "from": {"id": user}, "chat": {"id": user, "type": chat_type}}}
+
+
+def run(coro):
+    return asyncio.run(coro)
+
+
+def test_strangers_get_no_answer(db, tg):
+    bot = make_bot(db, tg)
+    run(bot.handle_update(msg("/start", user=999)))
+    run(bot.handle_update(msg("/start", chat_type="group")))
+    run(bot.handle_update({"update_id": 2, "callback_query": {"id": "c", "from": {"id": 999}, "data": "like:1",
+                                                              "message": {"chat": {"type": "private"}}}}))
+    assert tg.sent == [] and tg.callbacks == []
+
+
+def test_start_and_help(db, tg):
+    bot = make_bot(db, tg)
+    run(bot.handle_update(msg("/start")))
+    run(bot.handle_update(msg("/help")))
+    assert "Lovec" in tg.sent[0]["text"]
+    assert "/include" in tg.sent[1]["text"]
+    assert db.get_setting("preferences") is not None
+
+
+def test_include_exclude_remove(db, tg):
+    bot = make_bot(db, tg)
+    run(bot.handle_update(msg("/include computer vision, Rust")))
+    prefs = load_prefs(db)
+    assert "computer vision" in prefs.include and "rust" in prefs.include
+    run(bot.handle_update(msg("/exclude rust")))
+    prefs = load_prefs(db)
+    assert "rust" in prefs.exclude and "rust" not in prefs.include  # moved, not duplicated
+    run(bot.handle_update(msg("/remove rust, nonexistent")))
+    prefs = load_prefs(db)
+    assert "rust" not in prefs.exclude
+    assert "nonexistent" in tg.sent[-1]["text"]
+
+
+def test_settings_commands(db, tg):
+    bot = make_bot(db, tg)
+    for command in ("/levels intern junior", "/cities praha, Brno", "/remote only", "/vlang en",
+                    "/mode instant", "/digest 7:30", "/quiet 23:00-07:00", "/format short", "/translate en",
+                    "/description on", "/pause"):
+        run(bot.handle_update(msg(command)))
+    prefs = load_prefs(db)
+    assert prefs.levels == ["intern", "junior"]
+    assert prefs.cities == ["Praha", "Brno"]
+    assert prefs.remote == "only"
+    assert prefs.vacancy_languages == ["en"]
+    assert prefs.mode == "digest"  # /digest switches back to digest mode
+    assert prefs.digest_time == "07:30"
+    assert (prefs.quiet_start, prefs.quiet_end) == ("23:00", "07:00")
+    assert prefs.format == "short" and prefs.translate_to == "en" and prefs.search_description and prefs.paused
+    run(bot.handle_update(msg("/settings")))
+    assert "07:30" in tg.sent[-1]["text"]
+
+
+def test_invalid_inputs_are_explained(db, tg):
+    bot = make_bot(db, tg)
+    run(bot.handle_update(msg("/levels guru")))
+    run(bot.handle_update(msg("/digest 25:99")))
+    run(bot.handle_update(msg("/nonsense")))
+    assert "guru" in tg.sent[0]["text"]
+    assert "09:00" in tg.sent[1]["text"]
+    assert "/help" in tg.sent[2]["text"]
+    assert load_prefs(db).levels == Preferences().levels
+
+
+def test_ui_language_switch(db, tg):
+    bot = make_bot(db, tg)
+    run(bot.handle_update(msg("/ui en")))
+    run(bot.handle_update(msg("/help")))
+    assert "Search" in tg.sent[-1]["text"]
+
+
+def test_test_command_uses_throwaway_db(db, tg):
+    bot = make_bot(db, tg)
+    run(bot.handle_update(msg("/test")))
+    assert "🧪" in tg.sent[0]["text"]
+    assert db.count_jobs() == 0
+
+
+def _store_job(db):
+    ingest(db, [RawJob(source="t", source_id="1", url="https://e/1", title="ML Engineer", company="C",
+                       description="Budete vyvíjet modely strojového učení pro naše zákazníky. " * 5)],
+           Preferences(include=["engineer"], exclude=[]))
+    return db.pending()[0]
+
+
+def test_feedback_buttons_store_decision(db, tg):
+    bot = make_bot(db, tg)
+    job_id = _store_job(db)
+    cq = {"id": "c1", "from": {"id": OWNER}, "data": f"like:{job_id}",
+          "message": {"message_id": 5, "chat": {"type": "private"}}}
+    run(bot.handle_update({"update_id": 3, "callback_query": cq}))
+    assert db.get_decision(job_id) == "interested"
+    assert tg.markups and tg.markups[0][0] == 5
+    run(bot.handle_update({"update_id": 4, "callback_query": {**cq, "data": f"dislike:{job_id}"}}))
+    assert db.get_decision(job_id) == "not_interested"
+    run(bot.handle_update(msg("/liked")))
+    assert "Поки немає" in tg.sent[-1]["text"]
+
+
+def test_translate_button_is_cached(db, tg):
+    provider = FakeProvider()
+    bot = make_bot(db, tg, provider)
+    job_id = _store_job(db)
+
+    async def press():
+        await bot.translate(job_id, load_prefs(db), reply_to=5)
+
+    run(press())
+    run(press())
+    assert provider.calls == 1
+    assert "[uk] ML Engineer" in tg.sent[0]["text"]
+    assert "(cache)" in tg.sent[-1]["text"]
+
+
+def test_translate_without_provider_explains(db, tg):
+    bot = make_bot(db, tg, None)
+    job_id = _store_job(db)
+    run(bot.translate(job_id, load_prefs(db), reply_to=None))
+    assert "DEEPL_API_KEY" in tg.sent[-1]["text"]

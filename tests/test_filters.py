@@ -1,0 +1,87 @@
+from lovec.filters import match
+from lovec.models import Level, RawJob, WorkMode
+from lovec.normalize import normalize
+from lovec.pipeline import ingest, refilter_recent
+from lovec.preferences import Preferences, in_quiet_hours, parse_time
+from lovec.sources.simulator import simulated_jobs
+from lovec.storage import Database
+
+
+def job(title, *, description="", location="Praha", company="Firma", **kw):
+    return normalize(RawJob(source="t", source_id=title, url="https://e/" + title, title=title,
+                            company=company, location=location, description=description, **kw))
+
+
+def test_default_profile_on_simulated_vacancies(db):
+    result = ingest(db, simulated_jobs(), Preferences())
+    assert result.fetched == 11 and result.duplicates == 1
+    sent_titles = {db.get_job(i).title for i in db.pending()}
+    assert "Junior ML Engineer" in sent_titles
+    assert "MLOps Engineer" in sent_titles
+    assert "Data Science Intern" in sent_titles
+    assert "Senior Data Engineer" not in sent_titles
+    assert "Junior Marketing Specialist" not in sent_titles  # level word only, no tech skills
+    assert "Sales Manager – AI Platform" not in sent_titles
+    assert "Lead Machine Learning Engineer" not in sent_titles
+
+
+def test_exclude_beats_include():
+    v = match(job("Senior ML Engineer"), Preferences())
+    assert not v.ok and v.reason == "exclude:senior"
+
+
+def test_include_required():
+    v = match(job("Účetní"), Preferences())
+    assert not v.ok and v.reason == "no-include-match"
+
+
+def test_include_in_description_only_when_enabled():
+    # Skills found in the description are always searchable; plain description words only on request.
+    j = job("Software Engineer", description="We build recommendation systems")
+    assert not match(j, Preferences(include=["recommendation"])).ok
+    assert match(j, Preferences(include=["recommendation"], search_description=True)).ok
+    assert match(job("Software Engineer", description="Kubernetes daily"), Preferences(include=["kubernetes"])).ok
+
+
+def test_levels():
+    prefs = Preferences(include=["engineer"], exclude=[], levels=[Level.JUNIOR])
+    assert match(job("Junior Engineer"), prefs).ok
+    assert match(job("Medior Engineer"), prefs).reason == "level:mid"
+
+
+def test_cities_and_remote():
+    prefs = Preferences(include=["engineer"], exclude=[], cities=["Brno"])
+    assert match(job("ML Engineer", location="Brno"), prefs).ok
+    assert match(job("ML Engineer", location="Ostrava"), prefs).reason == "city:Ostrava"
+    assert match(job("ML Engineer", location=""), prefs).ok  # unknown city passes
+    assert match(job("ML Engineer", location="Remote"), prefs).ok  # remote ignores city
+    only = Preferences(include=["engineer"], exclude=[], remote="only")
+    assert match(job("ML Engineer", location="Remote"), only).ok
+    assert not match(job("ML Engineer", location="Praha"), only).ok
+    no_remote = Preferences(include=["engineer"], exclude=[], remote="exclude")
+    assert not match(job("ML Engineer", location="Remote", work_mode=WorkMode.REMOTE), no_remote).ok
+
+
+def test_vacancy_language():
+    prefs = Preferences(include=["engineer"], exclude=[], vacancy_languages=["en"])
+    assert match(job("ML Engineer", description="You will work with our team and the data"), prefs).ok
+    assert not match(job("ML Engineer", description="Hledáme kolegu do týmu, nabízíme práci"), prefs).ok
+
+
+def test_refilter_after_settings_change(db):
+    prefs = Preferences(include=["mlops"], exclude=[])
+    ingest(db, [RawJob(source="t", source_id="1", url="https://e/1", title="Data Engineer", company="X")], prefs)
+    assert db.pending() == []
+    prefs.include.append("data engineer")
+    assert refilter_recent(db, prefs) == 1
+    assert len(db.pending()) == 1
+
+
+def test_time_helpers():
+    assert parse_time("9:05") == "09:05"
+    assert parse_time("25:00") is None
+    prefs = Preferences(quiet_start="22:00", quiet_end="08:00")
+    assert in_quiet_hours(prefs, 23 * 60)
+    assert in_quiet_hours(prefs, 7 * 60)
+    assert not in_quiet_hours(prefs, 12 * 60)
+    assert not in_quiet_hours(Preferences(quiet_start="", quiet_end=""), 23 * 60)

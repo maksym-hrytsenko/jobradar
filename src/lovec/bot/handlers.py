@@ -1,0 +1,459 @@
+"""Commands and button presses. Only the owner (TELEGRAM_OWNER_ID) in a private chat is answered."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from datetime import datetime
+from html import escape
+
+from ..delivery.formatter import format_job, job_keyboard
+from ..delivery.notifier import Notifier
+from ..delivery.telegram import TelegramClient, TelegramError, split_text
+from ..filters import match
+from ..normalize import normalize
+from ..normalize.fields import canonical_city
+from ..pipeline import Pipeline, ingest, load_prefs, refilter_recent, save_prefs
+from ..preferences import VALID_LEVELS, Preferences, parse_time
+from ..sources import REGISTRY
+from ..sources.base import SourceContext
+from ..sources.simulator import simulated_jobs
+from ..storage import Database
+from ..translate import DEEPL_TARGET, TranslationError, Translator
+from .texts import t
+
+log = logging.getLogger(__name__)
+
+TRANSLATE_LANGS = sorted(DEEPL_TARGET)
+VACANCY_LANGS = ["cs", "en", "unknown"]
+
+
+def _words(arg: str) -> list[str]:
+    """'mlops, ml engineer; python' -> ['mlops', 'ml engineer', 'python']"""
+    parts = [p.strip().lower() for chunk in arg.split(";") for p in chunk.split(",")]
+    return [p for p in parts if p]
+
+
+def _list(values: list[str], empty: str) -> str:
+    return escape(", ".join(values)) if values else empty
+
+
+class BotHandlers:
+    def __init__(self, db: Database, tg: TelegramClient, owner_id: int, pipeline: Pipeline,
+                 notifier: Notifier, translator: Translator):
+        self.db = db
+        self.tg = tg
+        self.owner_id = owner_id
+        self.pipeline = pipeline
+        self.notifier = notifier
+        self.translator = translator
+        self._background: set[asyncio.Task] = set()
+
+    # --- dispatch ------------------------------------------------------------------------------
+
+    def _is_owner(self, user: dict | None, chat: dict | None) -> bool:
+        return bool(user) and user.get("id") == self.owner_id and (chat or {}).get("type", "private") == "private"
+
+    async def handle_update(self, update: dict) -> None:
+        if "callback_query" in update:
+            cq = update["callback_query"]
+            if not self._is_owner(cq.get("from"), (cq.get("message") or {}).get("chat")):
+                return  # strangers get no answer at all
+            await self.on_callback(cq)
+            return
+        message = update.get("message") or {}
+        if not self._is_owner(message.get("from"), message.get("chat")):
+            return
+        text = (message.get("text") or "").strip()
+        if not text.startswith("/"):
+            prefs = load_prefs(self.db)
+            await self.reply(t(prefs.ui_language, "unknown_command"))
+            return
+        command, _, arg = text.partition(" ")
+        command = command[1:].split("@", 1)[0].lower()
+        await self.on_command(command, arg.strip())
+
+    async def reply(self, text: str, **kwargs) -> dict:
+        return await self.tg.send_message(self.owner_id, text, **kwargs)
+
+    async def on_command(self, command: str, arg: str) -> None:
+        prefs = load_prefs(self.db)
+        lang = prefs.ui_language
+        handler = getattr(self, f"cmd_{command}", None)
+        if handler is None:
+            await self.reply(t(lang, "unknown_command"))
+            return
+        await handler(prefs, arg)
+
+    def _save(self, prefs: Preferences, *, refilter: bool = False) -> int:
+        save_prefs(self.db, prefs)
+        return refilter_recent(self.db, prefs) if refilter else 0
+
+    # --- general -------------------------------------------------------------------------------
+
+    async def cmd_start(self, prefs: Preferences, arg: str) -> None:
+        if self.db.get_setting("preferences") is None:
+            save_prefs(self.db, prefs)  # store the starting profile on first contact
+        await self.reply(t(prefs.ui_language, "start", mode=t(prefs.ui_language, f"mode_{prefs.mode}")))
+
+    async def cmd_help(self, prefs: Preferences, arg: str) -> None:
+        await self.reply(t(prefs.ui_language, "help"))
+
+    async def cmd_settings(self, prefs: Preferences, arg: str) -> None:
+        lang = prefs.ui_language
+        quiet = f"{prefs.quiet_start}–{prefs.quiet_end}" if prefs.quiet_enabled else t(lang, "off")
+        await self.reply(t(
+            lang, "settings",
+            include=_list(prefs.include, t(lang, "none")),
+            exclude=_list(prefs.exclude, t(lang, "none")),
+            desc=t(lang, "on" if prefs.search_description else "off"),
+            levels=_list(prefs.levels, t(lang, "any")),
+            cities=_list(prefs.cities, t(lang, "any_city")),
+            remote=t(lang, f"remote_{prefs.remote}"),
+            vlang=_list(prefs.vacancy_languages, t(lang, "any")),
+            mode=t(lang, f"mode_{prefs.mode}"),
+            digest=prefs.digest_time,
+            quiet=quiet,
+            format=t(lang, f"format_{prefs.format}"),
+            translate=prefs.translate_to,
+            provider=self.translator.provider_name,
+            ui=prefs.ui_language,
+            paused=t(lang, "paused_line") if prefs.paused else "",
+        ).strip())
+
+    async def cmd_reset(self, prefs: Preferences, arg: str) -> None:
+        fresh = Preferences(ui_language=prefs.ui_language)
+        self._save(fresh)
+        await self.reply(t(fresh.ui_language, "reset"))
+
+    # --- keywords ------------------------------------------------------------------------------
+
+    async def cmd_keywords(self, prefs: Preferences, arg: str) -> None:
+        lang = prefs.ui_language
+        await self.reply(t(lang, "keywords", include=_list(prefs.include, t(lang, "none")),
+                           exclude=_list(prefs.exclude, t(lang, "none"))))
+
+    async def cmd_include(self, prefs: Preferences, arg: str) -> None:
+        await self._add_words(prefs, arg, "include", "/include mlops, ml engineer")
+
+    async def cmd_exclude(self, prefs: Preferences, arg: str) -> None:
+        await self._add_words(prefs, arg, "exclude", "/exclude senior, sales")
+
+    async def _add_words(self, prefs: Preferences, arg: str, target: str, usage: str) -> None:
+        lang = prefs.ui_language
+        words = _words(arg)
+        if not words:
+            await self.reply(t(lang, "usage", usage=usage))
+            return
+        current: list[str] = getattr(prefs, target)
+        other: list[str] = prefs.exclude if target == "include" else prefs.include
+        added = [w for w in words if w not in current]
+        current.extend(added)
+        other[:] = [w for w in other if w not in words]  # a word can't be in both lists
+        self._save(prefs, refilter=target == "include")
+        await self.reply(t(lang, "added", words=escape(", ".join(added) or ", ".join(words))))
+
+    async def cmd_remove(self, prefs: Preferences, arg: str) -> None:
+        lang = prefs.ui_language
+        words = _words(arg)
+        if not words:
+            await self.reply(t(lang, "usage", usage="/remove python"))
+            return
+        removed = [w for w in words if w in prefs.include or w in prefs.exclude]
+        prefs.include = [w for w in prefs.include if w not in words]
+        prefs.exclude = [w for w in prefs.exclude if w not in words]
+        self._save(prefs, refilter=True)
+        missing = [w for w in words if w not in removed]
+        text = t(lang, "removed", words=escape(", ".join(removed))) if removed else ""
+        if missing:
+            text += ("\n" if text else "") + t(lang, "not_found", words=escape(", ".join(missing)))
+        await self.reply(text)
+
+    async def cmd_description(self, prefs: Preferences, arg: str) -> None:
+        value = arg.lower()
+        if value not in ("on", "off"):
+            await self.reply(t(prefs.ui_language, "usage", usage="/description on|off"))
+            return
+        prefs.search_description = value == "on"
+        self._save(prefs, refilter=True)
+        await self.reply(t(prefs.ui_language, "saved"))
+
+    # --- filters -------------------------------------------------------------------------------
+
+    async def cmd_levels(self, prefs: Preferences, arg: str) -> None:
+        lang = prefs.ui_language
+        values = [v for v in arg.replace(",", " ").lower().split() if v]
+        if not values:
+            await self.reply(t(lang, "usage", usage="/levels intern junior mid unknown"))
+            return
+        bad = [v for v in values if v not in VALID_LEVELS]
+        if bad:
+            await self.reply(t(lang, "bad_levels", bad=escape(" ".join(bad))))
+            return
+        prefs.levels = list(dict.fromkeys(values))
+        self._save(prefs, refilter=True)
+        await self.reply(t(lang, "saved"))
+
+    async def cmd_cities(self, prefs: Preferences, arg: str) -> None:
+        lang = prefs.ui_language
+        if not arg:
+            await self.reply(t(lang, "usage", usage="/cities Praha, Brno  |  /cities all"))
+            return
+        prefs.cities = [] if arg.strip().lower() in ("all", "any", "всі", "будь-яке") else [
+            canonical_city(c) for c in arg.split(",") if c.strip()
+        ]
+        self._save(prefs, refilter=True)
+        await self.reply(t(lang, "saved"))
+
+    async def cmd_remote(self, prefs: Preferences, arg: str) -> None:
+        value = arg.lower()
+        if value not in ("any", "only", "exclude"):
+            await self.reply(t(prefs.ui_language, "usage", usage="/remote any|only|exclude"))
+            return
+        prefs.remote = value
+        self._save(prefs, refilter=True)
+        await self.reply(t(prefs.ui_language, "saved"))
+
+    async def cmd_vlang(self, prefs: Preferences, arg: str) -> None:
+        lang = prefs.ui_language
+        values = [v for v in arg.replace(",", " ").lower().split() if v]
+        bad = [v for v in values if v not in VACANCY_LANGS]
+        if not values or bad:
+            await self.reply(t(lang, "bad_lang", bad=escape(" ".join(bad) or "—"), allowed=" ".join(VACANCY_LANGS)))
+            return
+        prefs.vacancy_languages = list(dict.fromkeys(values))
+        self._save(prefs, refilter=True)
+        await self.reply(t(lang, "saved"))
+
+    # --- delivery ------------------------------------------------------------------------------
+
+    async def cmd_mode(self, prefs: Preferences, arg: str) -> None:
+        value = arg.lower()
+        if value not in ("digest", "instant"):
+            await self.reply(t(prefs.ui_language, "usage", usage="/mode digest|instant"))
+            return
+        prefs.mode = value
+        self._save(prefs)
+        await self.reply(t(prefs.ui_language, "saved"))
+
+    async def cmd_digest(self, prefs: Preferences, arg: str) -> None:
+        value = parse_time(arg) if arg else None
+        if not value:
+            await self.reply(t(prefs.ui_language, "bad_time"))
+            return
+        prefs.digest_time = value
+        if prefs.mode != "digest":
+            prefs.mode = "digest"
+        self._save(prefs)
+        await self.reply(t(prefs.ui_language, "saved"))
+
+    async def cmd_quiet(self, prefs: Preferences, arg: str) -> None:
+        lang = prefs.ui_language
+        if arg.lower() in ("off", "no", "вимк"):
+            prefs.quiet_start = prefs.quiet_end = ""
+        else:
+            start, _, end = arg.replace("–", "-").partition("-")
+            start_t, end_t = parse_time(start), parse_time(end)
+            if not start_t or not end_t:
+                await self.reply(t(lang, "bad_quiet"))
+                return
+            prefs.quiet_start, prefs.quiet_end = start_t, end_t
+        self._save(prefs)
+        await self.reply(t(lang, "saved"))
+
+    async def cmd_format(self, prefs: Preferences, arg: str) -> None:
+        value = arg.lower()
+        if value not in ("full", "short"):
+            await self.reply(t(prefs.ui_language, "usage", usage="/format full|short"))
+            return
+        prefs.format = value
+        self._save(prefs)
+        await self.reply(t(prefs.ui_language, "saved"))
+
+    async def cmd_translate(self, prefs: Preferences, arg: str) -> None:
+        value = arg.lower()
+        if value not in TRANSLATE_LANGS:
+            await self.reply(t(prefs.ui_language, "bad_lang", bad=escape(value or "—"), allowed=" ".join(TRANSLATE_LANGS)))
+            return
+        prefs.translate_to = value
+        self._save(prefs)
+        await self.reply(t(prefs.ui_language, "saved"))
+
+    async def cmd_ui(self, prefs: Preferences, arg: str) -> None:
+        value = arg.lower()
+        if value not in ("uk", "en"):
+            await self.reply(t(prefs.ui_language, "usage", usage="/ui uk|en"))
+            return
+        prefs.ui_language = value
+        self._save(prefs)
+        await self.reply(t(value, "saved"))
+
+    async def cmd_pause(self, prefs: Preferences, arg: str) -> None:
+        prefs.paused = True
+        self._save(prefs)
+        await self.reply(t(prefs.ui_language, "paused"))
+
+    async def cmd_resume(self, prefs: Preferences, arg: str) -> None:
+        prefs.paused = False
+        self._save(prefs)
+        await self.reply(t(prefs.ui_language, "resumed"))
+
+    # --- actions -------------------------------------------------------------------------------
+
+    async def cmd_status(self, prefs: Preferences, arg: str) -> None:
+        lang = prefs.ui_language
+        counts = self.db.delivery_counts()
+        lines = [t(lang, "status_head", jobs=self.db.count_jobs(), sent=counts.get("sent", 0),
+                   pending=counts.get("pending", 0), skipped=counts.get("skipped", 0),
+                   provider=self.translator.provider_name)]
+        runs = self.db.source_runs()
+        for source in self.pipeline.sources:
+            reason = self.pipeline.unavailable_reason(source)
+            if reason:
+                lines.append(t(lang, "status_disabled", title=escape(source.title), reason=escape(reason)))
+                continue
+            run = runs.get(source.name)
+            if not run or not run["last_run"]:
+                lines.append(f"⚪️ {escape(source.title)}: {t(lang, 'status_never')}")
+                continue
+            ok = not run["last_error"]
+            when = datetime.fromisoformat(run["last_run"]).astimezone(self.notifier.tz).strftime("%d.%m %H:%M")
+            error = f"\n   ⚠️ {escape(run['last_error'][:150])}" if run["last_error"] else ""
+            lines.append(t(lang, "status_line", icon="🟢" if ok else "🔴", title=escape(source.title), when=when,
+                           fetched=run["fetched"], new=run["new_jobs"], error=error))
+        disabled = sorted(set(REGISTRY) - {s.name for s in self.pipeline.sources} - {"simulator"})
+        if disabled:
+            lines.append("⚪️ " + escape(", ".join(disabled)) + " — вимкнено в config/sources.toml"
+                         if lang == "uk" else "⚪️ " + escape(", ".join(disabled)) + " — disabled in config/sources.toml")
+        await self.reply("\n".join(lines))
+
+    async def cmd_now(self, prefs: Preferences, arg: str) -> None:
+        lang = prefs.ui_language
+        await self.reply(t(lang, "checking"))
+
+        async def run() -> None:
+            result = await self.pipeline.run_due(force=True)
+            await self.reply(t(lang, "checked", new=result.new, matched=result.matched))
+            if prefs.mode == "instant" and not prefs.paused:
+                await self.notifier.send_pending(load_prefs(self.db), digest=False)
+
+        self._spawn(run())
+
+    async def cmd_send(self, prefs: Preferences, arg: str) -> None:
+        sent = await self.notifier.send_pending(prefs, digest=True)
+        if not sent:
+            await self.reply(t(prefs.ui_language, "nothing_pending"))
+
+    async def cmd_liked(self, prefs: Preferences, arg: str) -> None:
+        lang = prefs.ui_language
+        ids = self.db.decisions("interested", limit=20)
+        if not ids:
+            await self.reply(t(lang, "liked_empty"))
+            return
+        jobs = [j for j in (self.db.get_job(i) for i in ids) if j]
+        text = t(lang, "liked_list", count=len(jobs)) + "\n" + "\n".join(
+            "• " + format_job(j, lang, "short") for j in jobs
+        )
+        await self.reply(text)
+
+    async def cmd_test(self, prefs: Preferences, arg: str) -> None:
+        """Run the simulated vacancies through the real pipeline in a throwaway database."""
+        lang = prefs.ui_language
+        scratch = Database(":memory:")
+        try:
+            raws = simulated_jobs()
+            result = ingest(scratch, raws, prefs)
+            await self.reply(t(lang, "test_intro", total=result.fetched, dups=result.duplicates,
+                               matched=result.matched))
+            for job_id in scratch.pending():
+                job = scratch.get_job(job_id)
+                # No buttons: these jobs live only in the throwaway database.
+                await self.reply(format_job(job, lang, prefs.format))
+                await asyncio.sleep(0.5)
+            skipped = []
+            for raw in raws:
+                job = normalize(raw)
+                verdict = match(job, prefs)
+                if not verdict.ok:
+                    skipped.append(f"{job.title} ({verdict.reason})")
+            if skipped:
+                await self.reply(t(lang, "test_skipped", items=escape("; ".join(dict.fromkeys(skipped)))))
+        finally:
+            scratch.close()
+
+    # --- buttons -------------------------------------------------------------------------------
+
+    async def on_callback(self, cq: dict) -> None:
+        prefs = load_prefs(self.db)
+        lang = prefs.ui_language
+        data = cq.get("data") or ""
+        action, _, raw_id = data.partition(":")
+        message = cq.get("message") or {}
+        if not raw_id.isdigit():
+            await self.tg.answer_callback(cq["id"])
+            return
+        job_id = int(raw_id)
+        if action in ("like", "dislike"):
+            decision = "interested" if action == "like" else "not_interested"
+            self.db.set_decision(job_id, decision)
+            await self.tg.answer_callback(cq["id"], t(lang, "liked_saved" if action == "like" else "disliked_saved"))
+            if message.get("message_id"):
+                await self.tg.edit_reply_markup(
+                    self.owner_id, message["message_id"],
+                    job_keyboard(job_id, lang, decision, self.translator.enabled),
+                )
+            return
+        if action == "tr":
+            await self.tg.answer_callback(cq["id"], t(lang, "translating"))
+            self._spawn(self.translate(job_id, prefs, message.get("message_id")))
+            return
+        await self.tg.answer_callback(cq["id"])
+
+    async def translate(self, job_id: int, prefs: Preferences, reply_to: int | None) -> None:
+        lang = prefs.ui_language
+        job = self.db.get_job(job_id)
+        if job is None:
+            await self.reply(t(lang, "job_missing"), reply_to=reply_to)
+            return
+        text = job.description
+        if len(text) < 200:
+            source = self.pipeline.source_by_name(job.source)
+            if source is not None:
+                try:
+                    fetched = await source.fetch_description(SourceContext(http=self.pipeline.http), job.url)
+                except Exception as exc:  # the page may be gone; translate what we have
+                    log.warning("description fetch failed", extra={"job_id": job_id, "error": str(exc)})
+                    fetched = ""
+                if fetched:
+                    text = fetched
+                    self.db.set_description(job_id, fetched)
+        if not text.strip():
+            await self.reply(t(lang, "no_description"), reply_to=reply_to)
+            return
+        source_text = f"{job.title}\n\n{text}"
+        try:
+            result = await self.translator.translate_job(job_id, source_text, prefs.translate_to)
+        except TranslationError as exc:
+            await self.reply(f"⚠️ {escape(str(exc))}", reply_to=reply_to)
+            return
+        parts = split_text(result.text)
+        for index, part in enumerate(parts):
+            head = t(lang, "translation_head", provider=result.provider) + "\n\n" if index == 0 else ""
+            await self.reply(head + escape(part), reply_to=reply_to, silent=True)
+
+    # --- helpers -------------------------------------------------------------------------------
+
+    def _spawn(self, coro) -> None:
+        task = asyncio.create_task(coro)
+        self._background.add(task)
+
+        def done(tk: asyncio.Task) -> None:
+            self._background.discard(tk)
+            if not tk.cancelled() and tk.exception():
+                exc = tk.exception()
+                if isinstance(exc, TelegramError):
+                    log.warning("telegram error in background task", extra={"error": str(exc)})
+                else:
+                    log.error("background task failed", exc_info=exc)
+
+        task.add_done_callback(done)
