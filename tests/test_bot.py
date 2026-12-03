@@ -71,6 +71,20 @@ def test_include_exclude_remove(db, tg):
     assert "nonexistent" in tg.sent[-1]["text"]
 
 
+def test_roles_and_stack_commands(db, tg):
+    bot = make_bot(db, tg)
+    run(bot.handle_update(msg("/roles analyst")))
+    run(bot.handle_update(msg("/stack dvc, feast")))
+    run(bot.handle_update(msg("/stack 3")))
+    prefs = load_prefs(db)
+    assert "analyst" in prefs.roles and {"dvc", "feast"} <= set(prefs.stack) and prefs.stack_min == 3
+    run(bot.handle_update(msg("/remove analyst, dvc")))
+    prefs = load_prefs(db)
+    assert "analyst" not in prefs.roles and "dvc" not in prefs.stack
+    run(bot.handle_update(msg("/keywords")))
+    assert "Роль у назві" in tg.sent[-1]["text"] and "feast" in tg.sent[-1]["text"]
+
+
 def test_settings_commands(db, tg):
     bot = make_bot(db, tg)
     for command in ("/levels intern junior", "/cities praha, Brno", "/remote only", "/vlang en",
@@ -132,8 +146,22 @@ def test_feedback_buttons_store_decision(db, tg):
     assert tg.markups and tg.markups[0][0] == 5
     run(bot.handle_update({"update_id": 4, "callback_query": {**cq, "data": f"dislike:{job_id}"}}))
     assert db.get_decision(job_id) == "not_interested"
+    assert tg.deleted == [5]
+    assert tg.callbacks[-1][1] == "Прибрано: не цікавить"
     run(bot.handle_update(msg("/liked")))
     assert "Поки немає" in tg.sent[-1]["text"]
+
+
+def test_dislike_keeps_card_when_telegram_refuses_delete(db, tg):
+    bot = make_bot(db, tg)
+    job_id = _store_job(db)
+    tg.can_delete = False
+    cq = {"id": "c1", "from": {"id": OWNER}, "data": f"dislike:{job_id}",
+          "message": {"message_id": 7, "chat": {"type": "private"}}}
+    run(bot.handle_update({"update_id": 3, "callback_query": cq}))
+    assert db.get_decision(job_id) == "not_interested"
+    assert tg.deleted == []
+    assert tg.markups and tg.markups[-1][0] == 7
 
 
 def test_translate_button_is_cached(db, tg):

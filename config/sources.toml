@@ -4,8 +4,8 @@
 [http]
 min_interval = 3          # seconds between two requests to the same site (sources may ask for more)
 
-[sources.mpsv]            # Úřad práce ČR open data: official, daily, all of Czechia (IT professions only)
-enabled = true
+[sources.mpsv]            # Úřad práce ČR open data. OFF by the owner's choice (2026-12-03)
+enabled = false
 interval_min = 720        # the file changes once a day; twice a day catches it within 12 h
 
 [sources.startupjobs]     # sitemap + JobPosting JSON-LD of new matching offers
@@ -14,7 +14,8 @@ interval_min = 180
 max_details = 40          # at most this many offer pages per run
 min_interval = 4
 # Slug words that also open an offer page (titles are in the URL slug).
-extra_slug_words = ["ai", "ml", "data", "machine", "learning", "python", "devops", "mlops", "llm", "intern", "trainee", "junior", "absolvent", "staz"]
+# Topic words from the profile are used too; these add titles the stack rule may accept.
+extra_slug_words = ["machine", "learning", "python", "devops", "backend", "platform", "data", "intern", "trainee"]
 
 [sources.jobstack]        # Jobstack.it listing page (personal use allowed by its terms)
 enabled = true
@@ -48,14 +49,16 @@ kind = "recruitee"
 token = "livesport"
 name = "Livesport"
 
-[sources.jooble]          # Jooble REST API; runs only when JOOBLE_API_KEY is set in .env
-enabled = true
+[sources.jooble]          # Jooble REST API. OFF: the jooble.org key returns only US jobs and
+enabled = false           # cz.jooble.org answers 403 for it (checked 2026-12-03, docs/SOURCES.md)
 interval_min = 360
 host = "cz.jooble.org"
 location = ""
 max_queries = 8
 
-[sources.jobscz]          # Jobs.cz search pages. OFF: terms of use not verified (docs/SOURCES.md)
-enabled = false
+[sources.jobscz]          # Jobs.cz search pages (also covers Prace.cz: same ads). ON by the owner's decision
+enabled = true
 interval_min = 360
 max_queries = 8
+# Search phrases (the profile's topic words are too short for a search box).
+queries = ["AI engineer", "AI developer", "MLOps", "machine learning", "LLM", "GenAI", "ML engineer", "umělá inteligence"]

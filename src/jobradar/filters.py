@@ -48,16 +48,27 @@ def match(job: Job, prefs: Preferences) -> Verdict:
     if job.language not in prefs.vacancy_languages:
         return Verdict(False, f"language:{job.language}", [])
 
-    if not prefs.include:
+    if not prefs.include and not prefs.stack:
         return Verdict(True, "no-include-list", [])
-    text = _searchable(job, prefs.search_description)
+    if prefs.roles and not any(contains_keyword(title, word) for word in prefs.roles):
+        # "AI Sales Manager" has a topic word but is not an engineering job.
+        return Verdict(False, "no-role", [])
+
+    text = fold(job.title + ("\n" + job.description[:6000] if prefs.search_description else ""))
     matched = [word for word in prefs.include if contains_keyword(text, word)]
-    if not matched:
-        return Verdict(False, "no-include-match", [])
-    if all(fold(word) in LEVEL_WORDS for word in matched) and not job.skills:
+    if matched and not (all(fold(word) in LEVEL_WORDS for word in matched) and not job.skills):
+        return Verdict(True, "match", matched)
+
+    # An engineering title without topic words still fits when the stack is right:
+    # "Python Developer" building RAG with LangChain and OpenAI.
+    stack_text = _searchable(job, with_description=True)
+    stack = [word for word in prefs.stack if contains_keyword(stack_text, word)]
+    if prefs.stack and len(stack) >= max(1, prefs.stack_min):
+        return Verdict(True, "stack", stack)
+    if matched:
         # "Junior Marketing Specialist" matches "junior" but is not a tech job.
         return Verdict(False, "level-word-only", matched)
-    return Verdict(True, "match", matched)
+    return Verdict(False, "no-include-match", stack)
 
 
 # Include-words that describe seniority, not a field. Alone they need at least one tech skill.

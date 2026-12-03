@@ -81,6 +81,15 @@ class TelegramClient:
                 return None
             raise
 
+    async def delete_message(self, chat_id: int, message_id: int) -> bool:
+        """False when Telegram refuses (e.g. the message is older than 48 hours)."""
+        try:
+            await self.call("deleteMessage", {"chat_id": chat_id, "message_id": message_id})
+        except TelegramError as exc:
+            log.info("delete refused", extra={"message_id": message_id, "error": exc.description})
+            return False
+        return True
+
     async def answer_callback(self, callback_id: str, text: str = "") -> Any:
         return await self.call("answerCallbackQuery", {"callback_query_id": callback_id, "text": text[:200]})
 

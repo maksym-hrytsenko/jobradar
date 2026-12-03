@@ -17,7 +17,8 @@ def test_default_profile_on_simulated_vacancies(db):
     sent_titles = {db.get_job(i).title for i in db.pending()}
     assert "Junior ML Engineer" in sent_titles
     assert "MLOps Engineer" in sent_titles
-    assert "Data Science Intern" in sent_titles
+    assert "AI Engineer – LLM aplikace" in sent_titles
+    assert "Data Science Intern" not in sent_titles  # data science is outside the AI Engineer / MLOps profile
     assert "Senior Data Engineer" not in sent_titles
     assert "Junior Marketing Specialist" not in sent_titles  # level word only, no tech skills
     assert "Sales Manager – AI Platform" not in sent_titles
@@ -31,7 +32,27 @@ def test_exclude_beats_include():
 
 def test_include_required():
     v = match(job("Účetní"), Preferences())
+    assert not v.ok and v.reason == "no-role"
+    v = match(job("Java Developer"), Preferences())
     assert not v.ok and v.reason == "no-include-match"
+
+
+def test_role_required_for_topic_words():
+    assert match(job("AI Engineer"), Preferences()).ok
+    assert match(job("Junior AI vývojář"), Preferences()).ok
+    assert match(job("Python Developer pro RAG tým AI Asistenta"), Preferences()).ok
+    assert match(job("AI Intern"), Preferences()).ok
+    assert match(job("AI Governance Specialist"), Preferences()).reason == "no-role"
+    assert match(job("Sales konzultant pro umělou inteligenci"), Preferences()).reason == "exclude:sales"
+    assert match(job("Začátečník vývojář? Pomůžeme vám uspět (AI OK)"), Preferences()).reason == "exclude:ai ok"
+
+
+def test_stack_rule_for_titles_without_topic_words():
+    rag = "Build RAG pipelines with LangChain and OpenAI, deploy with Docker."
+    assert match(job("Python Developer", description=rag), Preferences()).reason == "stack"
+    one = "Our product uses an LLM somewhere, you will write Java services."
+    assert match(job("Java Developer", description=one), Preferences()).reason == "no-include-match"
+    assert match(job("Java Developer", description=one), Preferences(stack_min=1)).ok
 
 
 def test_include_in_description_only_when_enabled():
@@ -39,7 +60,9 @@ def test_include_in_description_only_when_enabled():
     j = job("Software Engineer", description="We build recommendation systems")
     assert not match(j, Preferences(include=["recommendation"])).ok
     assert match(j, Preferences(include=["recommendation"], search_description=True)).ok
-    assert match(job("Software Engineer", description="Kubernetes daily"), Preferences(include=["kubernetes"])).ok
+    # Skills and description words count through the stack rule.
+    assert match(job("Software Engineer", description="Kubernetes daily"),
+                 Preferences(include=[], stack=["kubernetes"], stack_min=1)).ok
 
 
 def test_levels():

@@ -6,8 +6,10 @@
 
 | Налаштування | Значення за замовчуванням |
 |---|---|
-| Слова для пошуку | ai engineer, ml engineer, machine learning, mlops, llm, genai, data engineer, data scientist, devops, python, internship, trainee, junior |
-| Виключення | senior, lead, head of, principal, sales, obchodní, account manager |
+| Тема в назві (`/include`) | ai, ml, mlops, ml ops, llmops, llm, genai, gen ai, generative ai, generativní ai, machine learning, deep learning, strojové učení, umělá inteligence, umělou inteligenci, umělé inteligence, rag, agentic, nlp, computer vision |
+| Роль у назві (`/roles`) | engineer, engineers, engineering, developer, developers, inženýr, inženýrka, inženýři, vývojář, vývojářka, vývojáři, programátor, programátorka, builder, intern, internship, trainee, stážista, stážistka, stáž |
+| Стек (`/stack`), потрібно 2 слова | llm, rag, langchain, langgraph, llamaindex, pytorch, tensorflow, hugging face, mlflow, kubeflow, sagemaker, vertex ai, azure ml, vector database, embeddings, openai, claude, gemini, ai agents, agentic, prompt engineering, fine-tuning, mcp, vllm, mlops, machine learning |
+| Виключення (`/exclude`) | senior, sr, lead, head of, principal, staff, architect, architekt, expert, director, manager, vice president, sales, obchodní, obchodník, account manager, marketing, recruiter, ai ok, php, laravel |
 | Рівні | intern, junior, mid, unknown |
 | Міста | будь-яке |
 | Віддалено | так, разом з офісом (`any`) |
@@ -22,6 +24,15 @@
 
 `/reset` повертає цей профіль (мова інтерфейсу зберігається).
 
+### Звідки цей профіль
+
+Профіль націлено на AI Engineer, MLOps і прикладну LLM-інженерію (junior і без указаного рівня). Його перевірено 3.12.2026 на 884 унікальних чеських вакансіях (Jobs.cz за цільовими запитами, StartupJobs, сайти компаній, Úřad práce):
+
+- проходить 51 вакансія, майже всі за темою: AI Engineer / MLOps, Junior AI Engineer, AI Platform Engineer, GenAI/LLM Application Developer, Python Developer для RAG-команди, QA & AI Engineer;
+- правило стеку додає інженерні ролі без «AI» в назві, але з відповідним стеком в описі (Back-end/DevOps Engineer з LLM, LangChain і OpenAI);
+- відсіюються senior, lead і architect, продажі й маркетинг, «AI OK» (дозвіл користуватися AI, а не робота з AI), аналітики, консультанти й «Specialist» без інженерної ролі;
+- в описах AI-вакансій найчастіше згадуються: LLM (33 %), Python (30 %), Claude (25 %), RAG, агенти, AWS/Azure, CI/CD, Docker/Kubernetes, LangChain, MLflow.
+
 ## Як працює фільтр
 
 Порядок перевірок (`filters.py`), перша невдала зупиняє:
@@ -31,8 +42,10 @@
 3. **Віддалено:** `only` — лише віддалені, `exclude` — без віддалених, `any` — усі.
 4. **Міста.** Віддалені вакансії проходять незалежно від міста; вакансії з невідомим містом теж проходять (краще зайве повідомлення, ніж пропущена вакансія).
 5. **Мова вакансії** (`cs`, `en`, `unknown`).
-6. **Слова для пошуку** шукаються в заголовку й навичках (навички витягуються також з опису). З `/description on` — ще й у тексті опису. Регістр, діакритика й дефіси не важливі: «ml engineer» знайде «ML-Engineer», «stazista» знайде «Stážista».
-7. Якщо збіглися лише слова рівня (junior, internship, trainee, …), а технічних навичок у вакансії не знайдено, вона не проходить: так «Junior Marketing Specialist» не потрапляє в добірку.
+6. **Роль.** У заголовку має бути слово ролі (`/roles`: engineer, developer, vývojář, intern…): так «AI Governance Specialist» чи «AI Sales Manager» не проходять. Порожній список ролей вимикає цю перевірку.
+7. **Тема.** Вакансія проходить, якщо в заголовку є слово теми (`/include`: ai, ml, mlops, llm, rag…). З `/description on` слова теми шукаються ще й в описі. Регістр, діакритика й дефіси не важливі: «ml engineer» знайде «ML-Engineer», «stazista» знайде «Stážista».
+8. **Стек.** Якщо слова теми в заголовку немає, вакансія все одно проходить, коли в її навичках і описі є щонайменше `stack_min` слів стеку (`/stack`, за замовчуванням 2): «Python Developer», що будує RAG на LangChain і OpenAI.
+9. Якщо збіглися лише слова рівня (junior, internship, …), а технічних навичок у вакансії не знайдено, вона не проходить.
 
 Після зміни слів, рівнів, міст чи мови бот повертає в чергу вакансії за останні 3 дні, які тепер підходять.
 
@@ -40,10 +53,12 @@
 
 | Команда | Значення | Приклад |
 |---|---|---|
-| `/include` | слова або фрази через кому; слово переноситься з виключень, якщо було там | `/include computer vision, nlp` |
-| `/exclude` | так само для виключень | `/exclude senior, sap` |
-| `/remove` | прибирає з обох списків | `/remove python` |
-| `/keywords` | показати обидва списки | |
+| `/include` | слова теми через кому; слово переноситься з виключень, якщо було там | `/include computer vision, nlp` |
+| `/roles` | слова ролі в заголовку | `/roles analyst` |
+| `/stack` | слова стеку; число — скільки їх потрібно | `/stack dvc, feast`, `/stack 3` |
+| `/exclude` | виключення (у заголовку) | `/exclude senior, sap` |
+| `/remove` | прибирає слово з усіх списків | `/remove nlp` |
+| `/keywords` | показати всі списки | |
 | `/levels` | `intern junior mid senior lead unknown` | `/levels intern junior unknown` |
 | `/cities` | міста через кому або `all` | `/cities Praha, Brno` |
 | `/remote` | `any` / `only` / `exclude` | `/remote any` |

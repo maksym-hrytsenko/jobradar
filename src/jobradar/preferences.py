@@ -7,17 +7,43 @@ from dataclasses import asdict, dataclass, field, fields
 
 from .models import Level, WorkMode
 
+# The starting profile targets AI Engineer / MLOps / applied LLM roles. It was tuned on ~1,100 real
+# vacancies (Jobs.cz, StartupJobs, company ATS pages, Úřad práce; 2026-12-03): see docs/SETTINGS.md.
+
+# Topic words: the title must contain one of them (whole words; diacritics and case ignored).
 DEFAULT_INCLUDE = [
-    "ai engineer", "ml engineer", "machine learning", "mlops", "llm", "genai", "data engineer",
-    "data scientist", "devops", "python", "internship", "trainee", "junior",
+    "ai", "ml", "mlops", "ml ops", "llmops", "llm", "genai", "gen ai", "generative ai", "generativní ai",
+    "machine learning", "deep learning", "strojové učení", "umělá inteligence", "umělou inteligenci",
+    "umělé inteligence", "rag", "agentic", "nlp", "computer vision",
 ]
-DEFAULT_EXCLUDE = ["senior", "lead", "head of", "principal", "sales", "obchodní", "account manager"]
+# Role words: the title must also name an engineering role ("AI Engineer", not "AI Sales Manager").
+DEFAULT_ROLES = [
+    "engineer", "engineers", "engineering", "developer", "developers", "inženýr", "inženýrka", "inženýři",
+    "vývojář", "vývojářka", "vývojáři", "programátor", "programátorka", "builder",
+    "intern", "internship", "trainee", "stážista", "stážistka", "stáž",
+]
+# Stack words: an engineering title without topic words ("Python Developer", "DevOps Engineer")
+# still matches when its skills and description name at least `stack_min` of these.
+DEFAULT_STACK = [
+    "llm", "rag", "langchain", "langgraph", "llamaindex", "pytorch", "tensorflow", "hugging face",
+    "mlflow", "kubeflow", "sagemaker", "vertex ai", "azure ml", "vector database", "embeddings",
+    "openai", "claude", "gemini", "ai agents", "agentic", "prompt engineering", "fine-tuning", "mcp",
+    "vllm", "mlops", "machine learning",
+]
+DEFAULT_EXCLUDE = [
+    "senior", "sr", "lead", "head of", "principal", "staff", "architect", "architekt", "expert",
+    "director", "manager", "vice president", "sales", "obchodní", "obchodník", "account manager",
+    "marketing", "recruiter", "ai ok", "php", "laravel",
+]
 
 
 @dataclass
 class Preferences:
     include: list[str] = field(default_factory=lambda: list(DEFAULT_INCLUDE))
     exclude: list[str] = field(default_factory=lambda: list(DEFAULT_EXCLUDE))
+    roles: list[str] = field(default_factory=lambda: list(DEFAULT_ROLES))  # empty = any title
+    stack: list[str] = field(default_factory=lambda: list(DEFAULT_STACK))  # empty = no stack rule
+    stack_min: int = 2
     search_description: bool = False  # include-keywords also match the description text
     levels: list[str] = field(
         default_factory=lambda: [Level.INTERN, Level.JUNIOR, Level.MID, Level.UNKNOWN]

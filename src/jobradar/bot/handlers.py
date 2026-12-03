@@ -105,6 +105,9 @@ class BotHandlers:
         await self.reply(t(
             lang, "settings",
             include=_list(prefs.include, t(lang, "none")),
+            roles=_list(prefs.roles, t(lang, "any")),
+            stack=_list(prefs.stack, t(lang, "none")),
+            stack_min=prefs.stack_min,
             exclude=_list(prefs.exclude, t(lang, "none")),
             desc=t(lang, "on" if prefs.search_description else "off"),
             levels=_list(prefs.levels, t(lang, "any")),
@@ -131,6 +134,8 @@ class BotHandlers:
     async def cmd_keywords(self, prefs: Preferences, arg: str) -> None:
         lang = prefs.ui_language
         await self.reply(t(lang, "keywords", include=_list(prefs.include, t(lang, "none")),
+                           roles=_list(prefs.roles, t(lang, "any")),
+                           stack=_list(prefs.stack, t(lang, "none")), stack_min=prefs.stack_min,
                            exclude=_list(prefs.exclude, t(lang, "none"))))
 
     async def cmd_include(self, prefs: Preferences, arg: str) -> None:
@@ -139,6 +144,17 @@ class BotHandlers:
     async def cmd_exclude(self, prefs: Preferences, arg: str) -> None:
         await self._add_words(prefs, arg, "exclude", "/exclude senior, sales")
 
+    async def cmd_roles(self, prefs: Preferences, arg: str) -> None:
+        await self._add_words(prefs, arg, "roles", "/roles engineer, vývojář")
+
+    async def cmd_stack(self, prefs: Preferences, arg: str) -> None:
+        if arg.strip().isdigit():  # "/stack 3": how many stack words a vacancy needs
+            prefs.stack_min = max(1, int(arg.strip()))
+            self._save(prefs, refilter=True)
+            await self.reply(t(prefs.ui_language, "saved"))
+            return
+        await self._add_words(prefs, arg, "stack", "/stack langchain, mlflow")
+
     async def _add_words(self, prefs: Preferences, arg: str, target: str, usage: str) -> None:
         lang = prefs.ui_language
         words = _words(arg)
@@ -146,11 +162,12 @@ class BotHandlers:
             await self.reply(t(lang, "usage", usage=usage))
             return
         current: list[str] = getattr(prefs, target)
-        other: list[str] = prefs.exclude if target == "include" else prefs.include
         added = [w for w in words if w not in current]
         current.extend(added)
-        other[:] = [w for w in other if w not in words]  # a word can't be in both lists
-        self._save(prefs, refilter=target == "include")
+        if target in ("include", "exclude"):
+            other: list[str] = prefs.exclude if target == "include" else prefs.include
+            other[:] = [w for w in other if w not in words]  # a word can't be in both lists
+        self._save(prefs, refilter=target != "exclude")
         await self.reply(t(lang, "added", words=escape(", ".join(added) or ", ".join(words))))
 
     async def cmd_remove(self, prefs: Preferences, arg: str) -> None:
@@ -159,9 +176,10 @@ class BotHandlers:
         if not words:
             await self.reply(t(lang, "usage", usage="/remove python"))
             return
-        removed = [w for w in words if w in prefs.include or w in prefs.exclude]
-        prefs.include = [w for w in prefs.include if w not in words]
-        prefs.exclude = [w for w in prefs.exclude if w not in words]
+        lists = ("include", "exclude", "roles", "stack")
+        removed = [w for w in words if any(w in getattr(prefs, name) for name in lists)]
+        for name in lists:
+            setattr(prefs, name, [w for w in getattr(prefs, name) if w not in words])
         self._save(prefs, refilter=True)
         missing = [w for w in words if w not in removed]
         text = t(lang, "removed", words=escape(", ".join(removed))) if removed else ""
@@ -396,6 +414,12 @@ class BotHandlers:
         if action in ("like", "dislike"):
             decision = "interested" if action == "like" else "not_interested"
             self.db.set_decision(job_id, decision)
+            # "Not interested" removes the card from the chat; Telegram allows it for 48 hours,
+            # older cards only get the marked button.
+            if action == "dislike" and message.get("message_id"):
+                if await self.tg.delete_message(self.owner_id, message["message_id"]):
+                    await self.tg.answer_callback(cq["id"], t(lang, "disliked_removed"))
+                    return
             await self.tg.answer_callback(cq["id"], t(lang, "liked_saved" if action == "like" else "disliked_saved"))
             if message.get("message_id"):
                 await self.tg.edit_reply_markup(

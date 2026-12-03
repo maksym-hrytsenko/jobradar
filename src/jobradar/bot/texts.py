@@ -13,9 +13,11 @@ TEXTS: dict[str, dict[str, str]] = {
         "help": (
             "<b>Пошук</b>\n"
             "/keywords — слова для пошуку й виключення\n"
-            "/include слово, фраза — додати слова для пошуку (через кому)\n"
+            "/include слово, фраза — додати слова теми (шукаються в назві)\n"
+            "/roles слово — додати слова ролі (engineer, vývojář…)\n"
+            "/stack слово — додати слова стеку; /stack 3 — скільки треба\n"
             "/exclude слово, фраза — додати виключення\n"
-            "/remove слово — прибрати слово з обох списків\n"
+            "/remove слово — прибрати слово з усіх списків\n"
             "/levels intern junior mid — рівні (ще: senior lead unknown)\n"
             "/cities Praha, Brno — міста; /cities all — будь-яке місто\n"
             "/remote any|only|exclude — віддалена робота\n"
@@ -40,7 +42,9 @@ TEXTS: dict[str, dict[str, str]] = {
         ),
         "settings": (
             "<b>Налаштування</b>\n"
-            "🔎 Шукаю: {include}\n"
+            "🔎 Тема в назві: {include}\n"
+            "👷 Роль у назві: {roles}\n"
+            "🧰 Стек (від {stack_min}): {stack}\n"
             "🚫 Виключаю: {exclude}\n"
             "📄 Пошук в описі: {desc}\n"
             "🎚 Рівні: {levels}\n"
@@ -71,7 +75,14 @@ TEXTS: dict[str, dict[str, str]] = {
         "added": "✅ Додано: {words}",
         "removed": "✅ Прибрано: {words}",
         "not_found": "Такого слова немає в списках: {words}",
-        "keywords": "🔎 <b>Шукаю</b>: {include}\n🚫 <b>Виключаю</b>: {exclude}",
+        "keywords": (
+            "🔎 <b>Тема в назві</b>: {include}\n"
+            "👷 <b>Роль у назві</b>: {roles}\n"
+            "🧰 <b>Стек</b> (потрібно слів: {stack_min}): {stack}\n"
+            "🚫 <b>Виключаю</b>: {exclude}\n\n"
+            "Вакансія проходить, якщо в назві є роль і тема, або роль і щонайменше {stack_min} слова стеку "
+            "в навичках чи описі."
+        ),
         "usage": "Формат: {usage}",
         "bad_levels": "Невідомі рівні: {bad}. Доступні: intern junior mid senior lead unknown",
         "bad_time": "Не розумію час. Приклад: 09:00",
@@ -101,6 +112,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "btn_disliked": "✖️ Не цікавить",
         "liked_saved": "Збережено: цікавить",
         "disliked_saved": "Збережено: не цікавить",
+        "disliked_removed": "Прибрано: не цікавить",
         "liked_list": "👍 <b>Цікавлять</b> (останні {count}):",
         "liked_empty": "Поки немає вакансій з позначкою «цікавить».",
         "translating": "Перекладаю…",
@@ -155,9 +167,11 @@ TEXTS: dict[str, dict[str, str]] = {
         "help": (
             "<b>Search</b>\n"
             "/keywords — search and exclude words\n"
-            "/include word, phrase — add search words (comma separated)\n"
+            "/include word, phrase — add topic words (searched in the title)\n"
+            "/roles word — add role words (engineer, developer…)\n"
+            "/stack word — add stack words; /stack 3 — how many are needed\n"
             "/exclude word, phrase — add exclusions\n"
-            "/remove word — remove a word from both lists\n"
+            "/remove word — remove a word from all lists\n"
             "/levels intern junior mid — levels (also: senior lead unknown)\n"
             "/cities Praha, Brno — cities; /cities all — any city\n"
             "/remote any|only|exclude — remote work\n"
@@ -182,7 +196,9 @@ TEXTS: dict[str, dict[str, str]] = {
         ),
         "settings": (
             "<b>Settings</b>\n"
-            "🔎 Looking for: {include}\n"
+            "🔎 Topic in title: {include}\n"
+            "👷 Role in title: {roles}\n"
+            "🧰 Stack (at least {stack_min}): {stack}\n"
             "🚫 Excluding: {exclude}\n"
             "📄 Search in description: {desc}\n"
             "🎚 Levels: {levels}\n"
@@ -213,7 +229,14 @@ TEXTS: dict[str, dict[str, str]] = {
         "added": "✅ Added: {words}",
         "removed": "✅ Removed: {words}",
         "not_found": "Not in the lists: {words}",
-        "keywords": "🔎 <b>Looking for</b>: {include}\n🚫 <b>Excluding</b>: {exclude}",
+        "keywords": (
+            "🔎 <b>Topic in title</b>: {include}\n"
+            "👷 <b>Role in title</b>: {roles}\n"
+            "🧰 <b>Stack</b> (words needed: {stack_min}): {stack}\n"
+            "🚫 <b>Excluding</b>: {exclude}\n\n"
+            "A vacancy matches when its title has a role and a topic, or a role and at least {stack_min} "
+            "stack words in its skills or description."
+        ),
         "usage": "Usage: {usage}",
         "bad_levels": "Unknown levels: {bad}. Available: intern junior mid senior lead unknown",
         "bad_time": "Can't read the time. Example: 09:00",
@@ -242,6 +265,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "btn_disliked": "✖️ Not interested",
         "liked_saved": "Saved: interested",
         "disliked_saved": "Saved: not interested",
+        "disliked_removed": "Removed: not interested",
         "liked_list": "👍 <b>Interesting</b> (last {count}):",
         "liked_empty": "No vacancies marked as interesting yet.",
         "translating": "Translating…",
@@ -291,7 +315,9 @@ COMMANDS = {
     "uk": [
         ("settings", "Налаштування"),
         ("keywords", "Слова для пошуку й виключення"),
-        ("include", "Додати слова для пошуку"),
+        ("include", "Додати слова теми"),
+        ("roles", "Додати слова ролі"),
+        ("stack", "Додати слова стеку"),
         ("exclude", "Додати виключення"),
         ("remove", "Прибрати слово"),
         ("levels", "Рівні: intern junior mid…"),
@@ -311,7 +337,9 @@ COMMANDS = {
     "en": [
         ("settings", "Settings"),
         ("keywords", "Search and exclude words"),
-        ("include", "Add search words"),
+        ("include", "Add topic words"),
+        ("roles", "Add role words"),
+        ("stack", "Add stack words"),
         ("exclude", "Add exclusions"),
         ("remove", "Remove a word"),
         ("levels", "Levels: intern junior mid…"),
