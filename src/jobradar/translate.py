@@ -14,6 +14,7 @@ from dataclasses import dataclass
 
 import httpx
 
+from . import usage_log
 from .storage import Database
 
 log = logging.getLogger(__name__)
@@ -75,6 +76,8 @@ class DeepLProvider:
         if resp.status_code >= 400:
             raise TranslationError(f"DeepL повернув помилку {resp.status_code}.")
         db.add_usage(self.name, len(text), 0.0)
+        usage_log.record("translate", provider="deepl", model="deepl-free" if self.free else "deepl-pro",
+                         chars=len(text))
         return resp.json()["translations"][0]["text"]
 
 
@@ -129,6 +132,7 @@ class ClaudeProvider:
         usage = response.usage
         cost = usage.input_tokens * price_in / 1e6 + usage.output_tokens * price_out / 1e6
         db.add_usage(self.name, usage.input_tokens + usage.output_tokens, cost)
+        usage_log.record("translate", model=self._model, usage=usage, cost_usd=cost)
         if response.stop_reason == "refusal":
             raise TranslationError("Модель відмовилася перекладати цей текст.")
         out = "".join(block.text for block in response.content if block.type == "text").strip()

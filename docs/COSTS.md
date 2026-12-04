@@ -53,6 +53,23 @@ Batch API (асинхронна обробка, до доби) — на 50 % д�
 
 Чи вистачає безкоштовних рішень: так, для першої версії повністю. Безкоштовного API великих моделей зі стабільними умовами для постійного бота немає; локальна модель (наприклад, через Ollama) потребувала б сервера з 4–8 ГБ пам'яті лише для неї, що дорожче за кілька доларів API на місяць.
 
+## Журнал витрат (usage.jsonl)
+
+Кожен платний виклик API дописує один JSON-рядок у `data/usage.jsonl` (на сервері `/home/bot/jobradar/data/usage.jsonl`): токени на вході й виході, кеш, модель і оцінку вартості в доларах. Формат однаковий у всіх проєктах на сервері (tripwire, jobradar, english-telegram-bot-v2) і описаний у `src/jobradar/usage_log.py`; поле `feature` показує, на що пішли токени (`translate`; рядки DeepL мають `provider: deepl`, кількість символів у `chars` і вартість 0). Журнал вмикається лише під час запуску бота, тести нічого не записують. Помилка запису не заважає роботі бота.
+
+```sh
+# останні виклики
+tail -n 20 /home/bot/jobradar/data/usage.jsonl
+# витрати за сьогодні по проєктах (усі проєкти разом)
+cat /home/bot/*/data/usage.jsonl | jq -s --arg d "$(date -u +%F)" 'map(select(.ts | startswith($d)))
+  | group_by(.project) | map({project: .[0].project, calls: length,
+    tokens_in: (map(.input_tokens) | add), tokens_out: (map(.output_tokens) | add), usd: (map(.cost_usd) | add)})'
+# на що саме йдуть токени в цьому проєкті
+jq -s 'group_by(.feature) | map({feature: .[0].feature, calls: length, usd: (map(.cost_usd) | add)})' /home/bot/jobradar/data/usage.jsonl
+```
+
+Вартість — оцінка за цінами з коду; точні суми показує Anthropic Console (Usage).
+
 ## Навантаження на сервер
 
 Заміряно на macOS, Python 3.13:

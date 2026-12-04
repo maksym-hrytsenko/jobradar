@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 
 import httpx
 
+from . import usage_log
 from .config import Config, load_sources_config
 from .logging_setup import setup_logging
 
@@ -26,6 +27,7 @@ def cmd_run(_args) -> int:
 
     cfg = Config.from_env()
     setup_logging(cfg.log_level, cfg.log_format, cfg.secrets)
+    usage_log.configure(cfg.data_dir / "usage.jsonl")
     asyncio.run(App(cfg).run())
     return 0
 
