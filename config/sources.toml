@@ -52,7 +52,7 @@ name = "Livesport"
 [sources.jooble]          # Jooble REST API. A key is per country: a jooble.org key gives US jobs only.
 enabled = false           # ON once JOOBLE_API_KEY is a Czech key from cz.jooble.org/api/about (docs/SOURCES.md)
 interval_min = 360        # 8 queries x 4 runs = 32 requests/day; the free key allows 100
-host = "jooble.org"       # the API host is the same for every country; the key decides the country
+host = "cz.jooble.org"    # country host (Jooble's own example on cz.jooble.org/api/about); 403 = key not valid here
 location = "Praha"
 max_queries = 8
 queries = ["AI engineer", "AI developer", "MLOps", "machine learning", "LLM", "GenAI", "ML engineer", "umělá inteligence"]

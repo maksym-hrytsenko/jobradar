@@ -42,7 +42,7 @@ class JoobleSource(Source):
         return None if ctx.secrets.get("jooble") else "немає JOOBLE_API_KEY"
 
     async def fetch(self, ctx: SourceContext) -> list[RawJob]:
-        host = self.options.get("host", "jooble.org")
+        host = self.options.get("host", "cz.jooble.org")
         url = f"https://{host}/api/{ctx.secrets['jooble']}"
         queries = list(self.options.get("queries") or ctx.keywords)[: int(self.options.get("max_queries", 8))]
         seen: dict[str, RawJob] = {}
