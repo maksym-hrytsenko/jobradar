@@ -93,6 +93,8 @@
 | `DATA_DIR` | ні | тека бази, `./data` |
 | `SOURCES_FILE` | ні | `./config/sources.toml` |
 | `SIMULATE` | ні | `1` — замість реальних сайтів вигадані вакансії |
+| `PROXY_URL` | ні | проксі для сайтів із `PROXY_HOSTS`; на сервері `http://127.0.0.1:40000` (Cloudflare WARP) |
+| `PROXY_HOSTS` | ні | сайти через кому, разом із піддоменами; на сервері `jobs.cz` |
 
 ## `config/sources.toml`
 

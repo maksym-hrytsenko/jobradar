@@ -64,7 +64,7 @@ def cmd_simulate(args) -> int:
 
 def cmd_check_sources(args) -> int:
     """Fetch every enabled source once (nothing stored) and report counts. Used after deploy."""
-    from .http import PoliteClient
+    from .http import PoliteClient, make_http_client
     from .models import RawJob
     from .normalize import normalize
     from .preferences import Preferences
@@ -80,7 +80,7 @@ def cmd_check_sources(args) -> int:
 
     async def check() -> int:
         failed = 0
-        async with httpx.AsyncClient(follow_redirects=True) as http:
+        async with make_http_client(cfg.proxy_url, cfg.proxy_hosts) as http:
             polite = PoliteClient(http, cfg.user_agent, min_interval=3)
             for source in sources:
                 ctx = SourceContext(http=polite, keywords=Preferences().include,

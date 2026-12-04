@@ -20,6 +20,18 @@ log = logging.getLogger(__name__)
 ROBOTS_TTL = 24 * 3600
 
 
+def make_http_client(proxy_url: str = "", proxy_hosts: list[str] | None = None) -> httpx.AsyncClient:
+    """The app's HTTP client. Requests to `proxy_hosts` and their subdomains go through `proxy_url`;
+    on the server that is a local Cloudflare WARP proxy, because Jobs.cz refuses data-centre IPs.
+    Everything else (Telegram, other sites) goes direct."""
+    mounts: dict[str, httpx.AsyncBaseTransport] = {}
+    if proxy_url:
+        for host in proxy_hosts or []:
+            mounts[f"all://{host}"] = httpx.AsyncHTTPTransport(proxy=proxy_url)
+            mounts[f"all://*.{host}"] = httpx.AsyncHTTPTransport(proxy=proxy_url)
+    return httpx.AsyncClient(follow_redirects=True, mounts=mounts)
+
+
 class FetchError(RuntimeError):
     """A request failed in a way the source should report (not retry immediately)."""
 

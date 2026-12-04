@@ -51,6 +51,8 @@ class Config:
     ai_daily_budget_usd: float = 0.20
     jooble_api_key: str = ""
     simulate: bool = False
+    proxy_url: str = ""  # e.g. a local Cloudflare WARP proxy: http://127.0.0.1:40000
+    proxy_hosts: list[str] = field(default_factory=list)  # sites (and subdomains) reached through it
     secrets: list[str] = field(default_factory=list)
 
     @property
@@ -83,6 +85,8 @@ class Config:
             ai_daily_budget_usd=_float("AI_DAILY_BUDGET_USD", 0.20),
             jooble_api_key=os.environ.get("JOOBLE_API_KEY", "").strip(),
             simulate=os.environ.get("SIMULATE", "").strip().lower() in ("1", "true", "yes"),
+            proxy_url=os.environ.get("PROXY_URL", "").strip(),
+            proxy_hosts=[h.strip().lower() for h in os.environ.get("PROXY_HOSTS", "").split(",") if h.strip()],
         )
         cfg.secrets = [s for s in (token, cfg.deepl_api_key, cfg.anthropic_api_key, cfg.jooble_api_key) if s]
         return cfg

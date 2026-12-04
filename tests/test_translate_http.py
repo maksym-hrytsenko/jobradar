@@ -156,3 +156,21 @@ def test_log_redaction():
                                "key=sekret-key-1", None, None)
     RedactFilter(["sekret-key-1"]).filter(record)
     assert "ABC-def" not in record.msg and "sekret" not in record.msg
+
+
+def test_proxy_only_for_listed_hosts():
+    import asyncio
+
+    from jobradar.http import make_http_client
+
+    async def check():
+        async with make_http_client("http://127.0.0.1:40000", ["jobs.cz"]) as client:
+            direct = client._transport  # the default, unproxied transport
+            for url in ("https://www.jobs.cz/prace/", "https://jobs.cz/robots.txt", "https://o2.jobs.cz/pd/1"):
+                assert client._transport_for_url(httpx.URL(url)) is not direct, url
+            for url in ("https://api.telegram.org/x", "https://www.startupjobs.cz/", "https://notjobs.cz/"):
+                assert client._transport_for_url(httpx.URL(url)) is direct, url
+        async with make_http_client() as plain:
+            assert plain._transport_for_url(httpx.URL("https://www.jobs.cz/")) is plain._transport
+
+    asyncio.run(check())

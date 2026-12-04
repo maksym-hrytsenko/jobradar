@@ -28,6 +28,32 @@ bash deploy/deploy.sh             # venv, залежності, перевірк
 
 Unit `deploy/jobradar.service`: користувач `bot`, `Restart=always`, файлова система лише для читання, крім `data/`, `MemoryMax=250M`.
 
+### Jobs.cz через Cloudflare WARP
+
+Jobs.cz відповідає 403 на запити з IP дата-центрів, тож на сервері його запити йдуть через Cloudflare WARP у режимі проксі. Цей режим змінює лише запити бота до сайтів із `PROXY_HOSTS`; решта трафіку сервера й інші боти його не помічають. WARP безкоштовний, пам'яті займає ~110 МБ.
+
+Встановлення (від root, один раз). **Режим `proxy` вмикати до `connect`**, інакше WARP пустить через себе весь трафік сервера:
+
+```sh
+curl -fsSL https://pkg.cloudflareclient.com/pubkey.gpg | gpg --yes --dearmor --output /usr/share/keyrings/cloudflare-warp-archive-keyring.gpg
+echo "deb [signed-by=/usr/share/keyrings/cloudflare-warp-archive-keyring.gpg] https://pkg.cloudflareclient.com/ $(lsb_release -cs) main" > /etc/apt/sources.list.d/cloudflare-client.list
+apt-get update && apt-get install -y cloudflare-warp
+warp-cli --accept-tos registration new
+warp-cli --accept-tos mode proxy
+warp-cli --accept-tos proxy port 40000
+warp-cli --accept-tos connect
+curl -s -x http://127.0.0.1:40000 -o /dev/null -w "%{http_code}\n" https://www.jobs.cz/robots.txt   # 200
+```
+
+У `.env` на сервері:
+
+```
+PROXY_URL=http://127.0.0.1:40000
+PROXY_HOSTS=jobs.cz
+```
+
+Стан: `warp-cli --accept-tos status`. Служба `warp-svc` стартує сама після перезавантаження сервера.
+
 ## Варіант 2: Docker Compose
 
 ```sh

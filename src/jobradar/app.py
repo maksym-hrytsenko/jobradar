@@ -14,7 +14,7 @@ from .bot.texts import COMMANDS
 from .config import Config, load_sources_config
 from .delivery.notifier import Notifier
 from .delivery.telegram import TelegramClient, TelegramError
-from .http import PoliteClient
+from .http import PoliteClient, make_http_client
 from .pipeline import Pipeline, load_prefs
 from .sources import build_sources
 from .sources.simulator import SimulatorSource
@@ -40,7 +40,7 @@ class App:
     def __init__(self, cfg: Config):
         self.cfg = cfg
         self.db = Database(cfg.db_path)
-        self.http = httpx.AsyncClient(follow_redirects=True)
+        self.http = make_http_client(cfg.proxy_url, cfg.proxy_hosts)
         self.tg = TelegramClient(cfg.telegram_token, self.http)
         self.pipeline = build_pipeline(cfg, self.db, self.http)
         self.translator = build_translator(cfg, self.db, self.http)
