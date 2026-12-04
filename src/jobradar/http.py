@@ -18,6 +18,7 @@ import httpx
 log = logging.getLogger(__name__)
 
 ROBOTS_TTL = 24 * 3600
+ROBOTS_RETRY_DELAY = 2.0  # seconds; grows with each retry
 
 
 def make_http_client(proxy_url: str = "", proxy_hosts: list[str] | None = None) -> httpx.AsyncClient:
@@ -81,7 +82,14 @@ class PoliteClient:
         if cached is None or time.monotonic() - cached[0] > ttl:
             parser: RobotFileParser | None = RobotFileParser()
             try:
-                resp = await self._http.get(origin + "/robots.txt", headers={"User-Agent": self._ua}, timeout=20)
+                for attempt in range(3):  # a proxy or network hiccup must not read as "disallowed"
+                    try:
+                        resp = await self._http.get(origin + "/robots.txt", headers={"User-Agent": self._ua}, timeout=20)
+                        break
+                    except httpx.TransportError:
+                        if attempt == 2:
+                            raise
+                        await asyncio.sleep(ROBOTS_RETRY_DELAY * (attempt + 1))
                 if resp.status_code in (401, 403):
                     parser.disallow_all = True  # the site keeps robots out entirely
                 elif resp.status_code >= 500:
@@ -100,6 +108,14 @@ class PoliteClient:
             return False
         return parser.can_fetch(self._ua, url)
 
+    async def _check_robots(self, url: str) -> None:
+        if await self.allowed(url):
+            return
+        origin = "{0.scheme}://{0.netloc}".format(urlsplit(url))
+        if self._robots.get(origin, (0, None))[1] is None:
+            raise FetchError(f"robots.txt of {origin} is unavailable right now; retrying later")
+        raise Blocked(f"robots.txt disallows {url}")
+
     async def request(
         self,
         method: str,
@@ -110,8 +126,8 @@ class PoliteClient:
         timeout: float = 30.0,
         **kwargs,
     ) -> httpx.Response:
-        if check_robots and not await self.allowed(url):
-            raise Blocked(f"robots.txt disallows {url}")
+        if check_robots:
+            await self._check_robots(url)
         host = urlsplit(url).netloc
         headers = {"User-Agent": self._ua, **kwargs.pop("headers", {})}
         async with self._lock(host):
@@ -144,8 +160,7 @@ class PoliteClient:
 
     async def download(self, url: str, path, *, timeout: float = 300.0) -> int:
         """Stream a large file to disk (robots.txt checked). Returns the number of bytes."""
-        if not await self.allowed(url):
-            raise Blocked(f"robots.txt disallows {url}")
+        await self._check_robots(url)
         host = urlsplit(url).netloc
         size = 0
         async with self._lock(host):

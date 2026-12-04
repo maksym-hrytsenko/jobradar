@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-from jobradar.http import Blocked, PoliteClient
+from jobradar.http import Blocked, FetchError, PoliteClient
 from jobradar.logging_setup import RedactFilter
 from jobradar.translate import ClaudeProvider, DeepLProvider, TranslationError, Translator, trim_for_translation
 
@@ -174,3 +174,27 @@ def test_proxy_only_for_listed_hosts():
             assert plain._transport_for_url(httpx.URL("https://www.jobs.cz/")) is plain._transport
 
     asyncio.run(check())
+
+
+def test_robots_hiccup_is_retried(monkeypatch):
+    monkeypatch.setattr("jobradar.http.ROBOTS_RETRY_DELAY", 0)
+    fails = [1]
+
+    def handler(request):
+        if request.url.path == "/robots.txt" and fails:
+            fails.pop()
+            raise httpx.ProxyError("proxy hiccup")
+        return httpx.Response(200, text="User-agent: *\nDisallow: /private/\n")
+
+    assert run(_client(handler).get("https://example.cz/prace/")).status_code == 200
+
+
+def test_unreachable_robots_is_not_reported_as_disallowed(monkeypatch):
+    monkeypatch.setattr("jobradar.http.ROBOTS_RETRY_DELAY", 0)
+
+    def handler(request):
+        raise httpx.ProxyError("proxy down")
+
+    with pytest.raises(FetchError) as err:
+        run(_client(handler).get("https://example.cz/prace/"))
+    assert not isinstance(err.value, Blocked) and "unavailable" in str(err.value)
