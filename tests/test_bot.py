@@ -97,7 +97,7 @@ def test_settings_commands(db, tg):
     assert prefs.remote == "only"
     assert prefs.vacancy_languages == ["en"]
     assert prefs.mode == "digest"  # /digest switches back to digest mode
-    assert prefs.digest_time == "07:30"
+    assert prefs.digest_times == ["07:30"]
     assert (prefs.quiet_start, prefs.quiet_end) == ("23:00", "07:00")
     assert prefs.format == "short" and prefs.translate_to == "en" and prefs.search_description and prefs.paused
     run(bot.handle_update(msg("/settings")))
@@ -184,3 +184,64 @@ def test_translate_without_provider_explains(db, tg):
     job_id = _store_job(db)
     run(bot.translate(job_id, load_prefs(db), reply_to=None))
     assert "DEEPL_API_KEY" in tg.sent[-1]["text"]
+
+
+def cq(data, message_id=50):
+    return {"update_id": 9, "callback_query": {"id": "c", "from": {"id": OWNER}, "data": data,
+                                               "message": {"message_id": message_id, "chat": {"type": "private"}}}}
+
+
+def test_start_shows_bottom_menu_and_sections(db, tg):
+    bot = make_bot(db, tg)
+    run(bot.handle_update(msg("/start")))
+    labels = [b["text"] for row in tg.sent[-1]["reply_markup"]["keyboard"] for b in row]
+    assert "🆕 Нові вакансії" in labels and "🔎 Фільтри" in labels
+    run(bot.handle_update(msg("🔎 Фільтри")))
+    labels = [b["text"] for row in tg.sent[-1]["reply_markup"]["keyboard"] for b in row]
+    assert "📍 Міста" in labels and "🏠 Головне меню" in labels
+    run(bot.handle_update(msg("🏠 Головне меню")))
+    assert "🆕 Нові вакансії" in [b["text"] for row in tg.sent[-1]["reply_markup"]["keyboard"] for b in row]
+    run(bot.handle_update(msg("random text")))
+    assert "keyboard" in tg.sent[-1]["reply_markup"]  # unknown text brings the menu back
+
+
+def test_choice_buttons_change_settings(db, tg):
+    bot = make_bot(db, tg)
+    run(bot.handle_update(msg("🌍 Віддалено")))
+    buttons = [b["callback_data"] for row in tg.sent[-1]["reply_markup"]["inline_keyboard"] for b in row]
+    assert buttons == ["set:remote:any", "set:remote:only", "set:remote:exclude"]
+    run(bot.handle_update(cq("set:remote:only")))
+    assert load_prefs(db).remote == "only"
+    assert tg.edits[-1]["reply_markup"]["inline_keyboard"][0][1]["text"].startswith("✅")
+    run(bot.handle_update(cq("tg:levels:senior")))
+    assert "senior" in load_prefs(db).levels
+    run(bot.handle_update(cq("set:cities:all")))
+    assert load_prefs(db).cities == []
+    run(bot.handle_update(cq("set:ui:en")))
+    assert load_prefs(db).ui_language == "en"
+    assert "🆕 New vacancies" in [b["text"] for row in tg.sent[-1]["reply_markup"]["keyboard"] for b in row]
+
+
+def test_reset_asks_first(db, tg):
+    bot = make_bot(db, tg)
+    run(bot.handle_update(msg("/remote only")))
+    run(bot.handle_update(msg("♻️ Скинути")))
+    assert load_prefs(db).remote == "only"
+    run(bot.handle_update(cq("reset:yes")))
+    assert load_prefs(db).remote == "any"
+
+
+def test_new_vacancies_button_and_show(db, tg):
+    bot = make_bot(db, tg)
+    run(bot.handle_update(msg("🆕 Нові вакансії")))
+    assert "поки немає" in tg.sent[-1]["text"]
+    _store_job(db)
+    run(bot.handle_update(msg("🆕 Нові вакансії")))
+    assert tg.sent[-1]["text"].startswith("🆕")
+
+    async def press_show_all():
+        await bot.handle_update(cq("show:all"))
+        await asyncio.gather(*bot._background)
+
+    run(press_show_all())
+    assert db.pending() == [] and "ML Engineer" in tg.sent[-1]["text"]

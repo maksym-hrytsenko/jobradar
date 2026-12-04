@@ -14,18 +14,31 @@ from ..filters import match
 from ..normalize import normalize
 from ..normalize.fields import canonical_city
 from ..pipeline import Pipeline, ingest, load_prefs, refilter_recent, save_prefs
-from ..preferences import VALID_LEVELS, Preferences, parse_time
+from ..preferences import VALID_LEVELS, Preferences, minutes, parse_time
 from ..sources import REGISTRY
 from ..sources.base import SourceContext
 from ..sources.simulator import simulated_jobs
 from ..storage import Database
 from ..translate import DEEPL_TARGET, TranslationError, Translator
+from . import menu
 from .texts import t
 
 log = logging.getLogger(__name__)
 
 TRANSLATE_LANGS = sorted(DEEPL_TARGET)
 VACANCY_LANGS = ["cs", "en", "unknown"]
+
+# One-of settings with a button per value: field -> (values, re-filter queued jobs after a change).
+CHOICES: dict[str, tuple[list[str], bool]] = {
+    "remote": (["any", "only", "exclude"], True),
+    "format": (["full", "short"], False),
+    "mode": (["digest", "instant"], False),
+    "ui": (["uk", "en"], False),
+    "translate": (TRANSLATE_LANGS, False),
+}
+# Several-of settings with a ✅ button per value.
+TOGGLES: dict[str, list[str]] = {"levels": VALID_LEVELS, "vacancy_languages": VACANCY_LANGS}
+FIELD = {"ui": "ui_language", "translate": "translate_to"}
 
 
 def _words(arg: str) -> list[str]:
@@ -67,7 +80,12 @@ class BotHandlers:
         text = (message.get("text") or "").strip()
         if not text.startswith("/"):
             prefs = load_prefs(self.db)
-            await self.reply(t(prefs.ui_language, "unknown_command"))
+            action = menu.action_for(text)
+            if action is None:
+                await self.reply(t(prefs.ui_language, "unknown_command"),
+                                 reply_markup=menu.keyboard(menu.MAIN, prefs.ui_language))
+                return
+            await self.on_menu(action, prefs)
             return
         command, _, arg = text.partition(" ")
         command = command[1:].split("@", 1)[0].lower()
@@ -94,7 +112,76 @@ class BotHandlers:
     async def cmd_start(self, prefs: Preferences, arg: str) -> None:
         if self.db.get_setting("preferences") is None:
             save_prefs(self.db, prefs)  # store the starting profile on first contact
-        await self.reply(t(prefs.ui_language, "start", mode=t(prefs.ui_language, f"mode_{prefs.mode}")))
+        await self.reply(t(prefs.ui_language, "start", times=", ".join(prefs.digest_times)),
+                         reply_markup=menu.keyboard(menu.MAIN, prefs.ui_language))
+
+    async def cmd_menu(self, prefs: Preferences, arg: str) -> None:
+        await self.on_menu(f"menu:{menu.MAIN}", prefs)
+
+    async def on_menu(self, action: str, prefs: Preferences) -> None:
+        """A bottom-menu button: open a section or run the action behind the button."""
+        lang = prefs.ui_language
+        if action.startswith("menu:"):
+            name = action.partition(":")[2]
+            await self.reply(t(lang, f"menu_{name}"), reply_markup=menu.keyboard(name, lang))
+        elif action == "new":
+            if not await self.notifier.announce(prefs):
+                await self.reply(t(lang, "no_new"))
+        elif action == "schedule":
+            await self.reply(t(lang, "schedule", times=", ".join(prefs.digest_times),
+                               mode=t(lang, f"mode_{prefs.mode}"), quiet=self._quiet_text(prefs)))
+        elif action == "reset_ask":
+            await self.reply(t(lang, "reset_ask"), reply_markup={"inline_keyboard": [[
+                {"text": t(lang, "btn_reset_yes"), "callback_data": "reset:yes"},
+                {"text": t(lang, "btn_cancel"), "callback_data": "reset:no"},
+            ]]})
+        else:
+            await self.on_command(action, "")
+
+    def _quiet_text(self, prefs: Preferences) -> str:
+        return f"{prefs.quiet_start}–{prefs.quiet_end}" if prefs.quiet_enabled else t(prefs.ui_language, "off")
+
+    # --- choice screens (buttons inside the message) -------------------------------------------
+
+    def _choice_screen(self, prefs: Preferences, name: str) -> tuple[str, dict]:
+        lang = prefs.ui_language
+        field = FIELD.get(name, name)
+        current = getattr(prefs, field)
+        values, _ = CHOICES[name]
+        rows, row = [], []
+        for value in values:
+            mark = "✅ " if value == current else ""
+            row.append({"text": mark + self._value_label(lang, name, value), "callback_data": f"set:{name}:{value}"})
+            if len(row) == 3:
+                rows.append(row)
+                row = []
+        if row:
+            rows.append(row)
+        return t(lang, f"choose_{name}"), {"inline_keyboard": rows}
+
+    def _toggle_screen(self, prefs: Preferences, field: str) -> tuple[str, dict]:
+        lang = prefs.ui_language
+        chosen = getattr(prefs, field)
+        rows = [[{"text": ("✅ " if value in chosen else "▫️ ") + self._value_label(lang, field, value),
+                  "callback_data": f"tg:{field}:{value}"}] for value in TOGGLES[field]]
+        return t(lang, f"choose_{field}"), {"inline_keyboard": rows}
+
+    def _value_label(self, lang: str, name: str, value: str) -> str:
+        if name in ("remote", "format", "mode"):
+            return t(lang, f"{name}_{value}")
+        if name == "ui":
+            return {"uk": "Українська", "en": "English"}[value]
+        if name in ("levels", "vacancy_languages"):
+            return t(lang, f"v_{name}_{value}")
+        return value
+
+    async def _apply_choice(self, prefs: Preferences, name: str, value: str) -> bool:
+        values, refilter = CHOICES[name]
+        if value not in values:
+            return False
+        setattr(prefs, FIELD.get(name, name), value)
+        self._save(prefs, refilter=refilter)
+        return True
 
     async def cmd_help(self, prefs: Preferences, arg: str) -> None:
         await self.reply(t(prefs.ui_language, "help"))
@@ -115,7 +202,7 @@ class BotHandlers:
             remote=t(lang, f"remote_{prefs.remote}"),
             vlang=_list(prefs.vacancy_languages, t(lang, "any")),
             mode=t(lang, f"mode_{prefs.mode}"),
-            digest=prefs.digest_time,
+            digest=", ".join(prefs.digest_times),
             quiet=quiet,
             format=t(lang, f"format_{prefs.format}"),
             translate=prefs.translate_to,
@@ -126,7 +213,7 @@ class BotHandlers:
 
     async def cmd_reset(self, prefs: Preferences, arg: str) -> None:
         fresh = Preferences(ui_language=prefs.ui_language)
-        self._save(fresh)
+        self._save(fresh, refilter=True)
         await self.reply(t(fresh.ui_language, "reset"))
 
     # --- keywords ------------------------------------------------------------------------------
@@ -202,7 +289,8 @@ class BotHandlers:
         lang = prefs.ui_language
         values = [v for v in arg.replace(",", " ").lower().split() if v]
         if not values:
-            await self.reply(t(lang, "usage", usage="/levels intern junior mid unknown"))
+            text, keyboard = self._toggle_screen(prefs, "levels")
+            await self.reply(text, reply_markup=keyboard)
             return
         bad = [v for v in values if v not in VALID_LEVELS]
         if bad:
@@ -215,7 +303,11 @@ class BotHandlers:
     async def cmd_cities(self, prefs: Preferences, arg: str) -> None:
         lang = prefs.ui_language
         if not arg:
-            await self.reply(t(lang, "usage", usage="/cities Praha, Brno  |  /cities all"))
+            await self.reply(t(lang, "cities_now", cities=escape(", ".join(prefs.cities)) or t(lang, "any_city")),
+                             reply_markup={"inline_keyboard": [[
+                                 {"text": t(lang, "btn_only_prague"), "callback_data": "set:cities:Praha"},
+                                 {"text": t(lang, "btn_any_city"), "callback_data": "set:cities:all"},
+                             ]]})
             return
         prefs.cities = [] if arg.strip().lower() in ("all", "any", "всі", "будь-яке") else [
             canonical_city(c) for c in arg.split(",") if c.strip()
@@ -224,19 +316,17 @@ class BotHandlers:
         await self.reply(t(lang, "saved"))
 
     async def cmd_remote(self, prefs: Preferences, arg: str) -> None:
-        value = arg.lower()
-        if value not in ("any", "only", "exclude"):
-            await self.reply(t(prefs.ui_language, "usage", usage="/remote any|only|exclude"))
-            return
-        prefs.remote = value
-        self._save(prefs, refilter=True)
-        await self.reply(t(prefs.ui_language, "saved"))
+        await self._choice_command(prefs, "remote", arg)
 
     async def cmd_vlang(self, prefs: Preferences, arg: str) -> None:
         lang = prefs.ui_language
         values = [v for v in arg.replace(",", " ").lower().split() if v]
+        if not values:
+            text, keyboard = self._toggle_screen(prefs, "vacancy_languages")
+            await self.reply(text, reply_markup=keyboard)
+            return
         bad = [v for v in values if v not in VACANCY_LANGS]
-        if not values or bad:
+        if bad:
             await self.reply(t(lang, "bad_lang", bad=escape(" ".join(bad) or "—"), allowed=" ".join(VACANCY_LANGS)))
             return
         prefs.vacancy_languages = list(dict.fromkeys(values))
@@ -246,20 +336,14 @@ class BotHandlers:
     # --- delivery ------------------------------------------------------------------------------
 
     async def cmd_mode(self, prefs: Preferences, arg: str) -> None:
-        value = arg.lower()
-        if value not in ("digest", "instant"):
-            await self.reply(t(prefs.ui_language, "usage", usage="/mode digest|instant"))
-            return
-        prefs.mode = value
-        self._save(prefs)
-        await self.reply(t(prefs.ui_language, "saved"))
+        await self._choice_command(prefs, "mode", arg)
 
     async def cmd_digest(self, prefs: Preferences, arg: str) -> None:
-        value = parse_time(arg) if arg else None
-        if not value:
+        values = [parse_time(x) for x in arg.replace(";", ",").replace(" ", ",").split(",") if x.strip()]
+        if not values or None in values:
             await self.reply(t(prefs.ui_language, "bad_time"))
             return
-        prefs.digest_time = value
+        prefs.digest_times = sorted(set(values), key=minutes)
         if prefs.mode != "digest":
             prefs.mode = "digest"
         self._save(prefs)
@@ -280,31 +364,26 @@ class BotHandlers:
         await self.reply(t(lang, "saved"))
 
     async def cmd_format(self, prefs: Preferences, arg: str) -> None:
-        value = arg.lower()
-        if value not in ("full", "short"):
-            await self.reply(t(prefs.ui_language, "usage", usage="/format full|short"))
-            return
-        prefs.format = value
-        self._save(prefs)
-        await self.reply(t(prefs.ui_language, "saved"))
+        await self._choice_command(prefs, "format", arg)
 
     async def cmd_translate(self, prefs: Preferences, arg: str) -> None:
-        value = arg.lower()
-        if value not in TRANSLATE_LANGS:
-            await self.reply(t(prefs.ui_language, "bad_lang", bad=escape(value or "—"), allowed=" ".join(TRANSLATE_LANGS)))
+        if arg and arg.lower() not in TRANSLATE_LANGS:
+            await self.reply(t(prefs.ui_language, "bad_lang", bad=escape(arg), allowed=" ".join(TRANSLATE_LANGS)))
             return
-        prefs.translate_to = value
-        self._save(prefs)
-        await self.reply(t(prefs.ui_language, "saved"))
+        await self._choice_command(prefs, "translate", arg)
 
     async def cmd_ui(self, prefs: Preferences, arg: str) -> None:
-        value = arg.lower()
-        if value not in ("uk", "en"):
-            await self.reply(t(prefs.ui_language, "usage", usage="/ui uk|en"))
+        await self._choice_command(prefs, "ui", arg)
+
+    async def _choice_command(self, prefs: Preferences, name: str, arg: str) -> None:
+        """`/remote only` sets the value; `/remote` alone shows a button per value."""
+        if arg and await self._apply_choice(prefs, name, arg.lower()):
+            lang = prefs.ui_language
+            keyboard = menu.keyboard(menu.MAIN, lang) if name == "ui" else None
+            await self.reply(t(lang, "saved"), reply_markup=keyboard)
             return
-        prefs.ui_language = value
-        self._save(prefs)
-        await self.reply(t(value, "saved"))
+        text, keyboard = self._choice_screen(prefs, name)
+        await self.reply(text, reply_markup=keyboard)
 
     async def cmd_pause(self, prefs: Preferences, arg: str) -> None:
         prefs.paused = True
@@ -352,15 +431,18 @@ class BotHandlers:
         async def run() -> None:
             result = await self.pipeline.run_due(force=True)
             await self.reply(t(lang, "checked", new=result.new, matched=result.matched))
-            if prefs.mode == "instant" and not prefs.paused:
-                await self.notifier.send_pending(load_prefs(self.db), digest=False)
+            current = load_prefs(self.db)
+            if not current.paused:
+                if current.mode == "instant":
+                    await self.notifier.deliver(current)
+                else:
+                    await self.notifier.announce(current)
 
         self._spawn(run())
 
     async def cmd_send(self, prefs: Preferences, arg: str) -> None:
-        sent = await self.notifier.send_pending(prefs, digest=True)
-        if not sent:
-            await self.reply(t(prefs.ui_language, "nothing_pending"))
+        if not await self.notifier.announce(prefs):
+            await self.reply(t(prefs.ui_language, "no_new"))
 
     async def cmd_liked(self, prefs: Preferences, arg: str) -> None:
         lang = prefs.ui_language
@@ -407,6 +489,52 @@ class BotHandlers:
         data = cq.get("data") or ""
         action, _, raw_id = data.partition(":")
         message = cq.get("message") or {}
+        message_id = message.get("message_id")
+        if action == "show":  # "show 10" / "show all" under an announcement
+            await self.tg.answer_callback(cq["id"], t(lang, "sending"))
+            limit = int(raw_id) if raw_id.isdigit() else None
+            self._spawn(self._show(prefs, limit))
+            return
+        if action == "set":
+            name, _, value = raw_id.partition(":")
+            if name == "cities":
+                prefs.cities = [] if value == "all" else [canonical_city(value)]
+                self._save(prefs, refilter=True)
+                await self.tg.answer_callback(cq["id"], t(lang, "saved"))
+                if message_id:
+                    await self.tg.edit_message(self.owner_id, message_id, t(
+                        lang, "cities_now", cities=escape(", ".join(prefs.cities)) or t(lang, "any_city")))
+                return
+            if name in CHOICES and await self._apply_choice(prefs, name, value):
+                await self.tg.answer_callback(cq["id"], t(prefs.ui_language, "saved"))
+                if message_id:
+                    text, keyboard = self._choice_screen(prefs, name)
+                    await self.tg.edit_message(self.owner_id, message_id, text, keyboard)
+                if name == "ui":  # the bottom menu speaks the new language too
+                    await self.reply(t(prefs.ui_language, f"menu_{menu.MAIN}"),
+                                     reply_markup=menu.keyboard(menu.MAIN, prefs.ui_language))
+                return
+        if action == "tg":
+            field, _, value = raw_id.partition(":")
+            if field in TOGGLES and value in TOGGLES[field]:
+                chosen: list[str] = getattr(prefs, field)
+                if value in chosen and len(chosen) > 1:  # at least one stays on
+                    chosen.remove(value)
+                elif value not in chosen:
+                    chosen.append(value)
+                self._save(prefs, refilter=True)
+                await self.tg.answer_callback(cq["id"])
+                if message_id:
+                    text, keyboard = self._toggle_screen(prefs, field)
+                    await self.tg.edit_message(self.owner_id, message_id, text, keyboard)
+                return
+        if action == "reset":
+            await self.tg.answer_callback(cq["id"])
+            if message_id:
+                await self.tg.delete_message(self.owner_id, message_id)
+            if raw_id == "yes":
+                await self.cmd_reset(prefs, "")
+            return
         if not raw_id.isdigit():
             await self.tg.answer_callback(cq["id"])
             return
@@ -432,6 +560,10 @@ class BotHandlers:
             self._spawn(self.translate(job_id, prefs, message.get("message_id")))
             return
         await self.tg.answer_callback(cq["id"])
+
+    async def _show(self, prefs: Preferences, limit: int | None) -> None:
+        if not await self.notifier.deliver(prefs, limit):
+            await self.reply(t(prefs.ui_language, "no_new"))
 
     async def translate(self, job_id: int, prefs: Preferences, reply_to: int | None) -> None:
         lang = prefs.ui_language

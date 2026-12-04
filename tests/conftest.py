@@ -15,6 +15,7 @@ class FakeTelegram:
         self.callbacks: list[tuple[str, str]] = []
         self.markups: list[tuple[int, dict]] = []
         self.deleted: list[int] = []
+        self.edits: list[dict] = []
         self.can_delete = True
         self._ids = itertools.count(1000)
 
@@ -29,6 +30,9 @@ class FakeTelegram:
 
     async def edit_reply_markup(self, chat_id, message_id, reply_markup):
         self.markups.append((message_id, reply_markup))
+
+    async def edit_message(self, chat_id, message_id, text, reply_markup=None):
+        self.edits.append({"message_id": message_id, "text": text, "reply_markup": reply_markup})
 
     async def delete_message(self, chat_id, message_id):
         if not self.can_delete:

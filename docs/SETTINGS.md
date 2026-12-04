@@ -6,21 +6,21 @@
 
 | Налаштування | Значення за замовчуванням |
 |---|---|
-| Тема в назві (`/include`) | ai, ml, mlops, ml ops, llmops, llm, genai, gen ai, generative ai, generativní ai, machine learning, deep learning, strojové učení, umělá inteligence, umělou inteligenci, umělé inteligence, rag, agentic, nlp, computer vision |
+| Тема в назві (`/include`) | ai, ml, mlops, ml ops, llmops, llm, genai, gen ai, generative ai, generativní ai, machine learning, deep learning, strojové učení, umělá inteligence, umělou inteligenci, umělé inteligence, rag, agentic, nlp |
 | Роль у назві (`/roles`) | engineer, engineers, engineering, developer, developers, inženýr, inženýrka, inženýři, vývojář, vývojářka, vývojáři, programátor, programátorka, builder, intern, internship, trainee, stážista, stážistka, stáž |
 | Стек (`/stack`), потрібно 2 слова | llm, rag, langchain, langgraph, llamaindex, pytorch, tensorflow, hugging face, mlflow, kubeflow, sagemaker, vertex ai, azure ml, vector database, embeddings, openai, claude, gemini, ai agents, agentic, prompt engineering, fine-tuning, mcp, vllm, mlops, machine learning |
-| Виключення (`/exclude`) | senior, sr, lead, head of, principal, staff, architect, architekt, expert, director, manager, vice president, sales, obchodní, obchodník, account manager, marketing, recruiter, ai ok, php, laravel |
+| Виключення (`/exclude`) | senior, sr, lead, head of, principal, staff, architect, architekt, expert, director, manager, vice president, sales, obchodní, obchodník, account manager, marketing, recruiter, ai ok, php, laravel, security, cybersecurity, cyber, secops, devsecops, kyberbezpečnost, kybernetické, kybernetická, bezpečnost, bezpečnosti, bezpečnostní, computer vision, vision, perception |
 | Рівні | intern, junior, mid, unknown |
-| Міста | будь-яке |
+| Міста | Praha (віддалені й без міста проходять завжди) |
 | Віддалено | так, разом з офісом (`any`) |
 | Мова вакансій | cs, en, unknown |
 | Пошук в описі | ні |
-| Режим | дайджест о 09:00 (час Праги) |
+| Режим | дайджест: о 09:00, 13:00 і 18:00 (час Праги) повідомлення з кількістю нових вакансій і кнопками |
 | Тихі години | 22:00–08:00 |
 | Формат | розширений |
 | Переклад на | українську |
 | Інтерфейс | українська |
-| Ліміт дайджесту | 40 повних карток, решта коротким списком |
+| Кнопка «Переглянути N» | 10 вакансій |
 
 `/reset` повертає цей профіль (мова інтерфейсу зберігається).
 
@@ -31,6 +31,7 @@
 - проходить 51 вакансія, майже всі за темою: AI Engineer / MLOps, Junior AI Engineer, AI Platform Engineer, GenAI/LLM Application Developer, Python Developer для RAG-команди, QA & AI Engineer;
 - правило стеку додає інженерні ролі без «AI» в назві, але з відповідним стеком в описі (Back-end/DevOps Engineer з LLM, LangChain і OpenAI);
 - відсіюються senior, lead і architect, продажі й маркетинг, «AI OK» (дозвіл користуватися AI, а не робота з AI), аналітики, консультанти й «Specialist» без інженерної ролі;
+- 4.12.2026 за побажанням власника додано: лише Прага, без кібербезпеки (security, kyberbezpečnost…) і комп'ютерного зору; на тих самих даних проходить 45 вакансій;
 - в описах AI-вакансій найчастіше згадуються: LLM (33 %), Python (30 %), Claude (25 %), RAG, агенти, AWS/Azure, CI/CD, Docker/Kubernetes, LangChain, MLflow.
 
 ## Як працює фільтр
@@ -65,14 +66,26 @@
 | `/vlang` | `cs en unknown` | `/vlang en unknown` |
 | `/description` | `on` / `off` | |
 | `/mode` | `digest` / `instant` | |
-| `/digest` | час `ГГ:ХХ` (і вмикає режим дайджесту) | `/digest 08:30` |
+| `/digest` | один або кілька часів `ГГ:ХХ` (і вмикає режим дайджесту) | `/digest 09:00, 13:00, 18:00` |
 | `/quiet` | `ГГ:ХХ-ГГ:ХХ` або `off` | `/quiet 23:00-07:30` |
 | `/format` | `full` / `short` | |
 | `/translate` | `uk en cs ru de pl` | `/translate uk` |
 | `/ui` | `uk` / `en` | |
 | `/pause`, `/resume` | вакансії збираються, але не надсилаються | |
 
-**Дайджест** приходить раз на день у вказаний час: заголовок «📬 Дайджест» зі звуком, картки — без звуку. Якщо час дайджесту припадає на тихі години, усе приходить без звуку. **Одразу** (`instant`): нові вакансії надсилаються протягом хвилини після перевірки джерела; у тихі години чекають їхнього кінця.
+**Дайджест** — у кожен із вказаних часів бот надсилає одне повідомлення «🆕 Нових вакансій: N» з кнопками «👀 Переглянути 10» і «📋 Переглянути все». Самі картки приходять лише після натискання; якщо після «Переглянути 10» лишилися ще, з'являється нове повідомлення з рештою. Попереднє повідомлення з кількістю бот видаляє, тож у чаті завжди одне актуальне. Час, що припадає на тихі години, пропускається. Те саме повідомлення можна викликати будь-коли: кнопка «🆕 Нові вакансії» або `/send`. **Одразу** (`instant`): нові вакансії надсилаються протягом хвилини після перевірки джерела; у тихі години чекають їхнього кінця.
+
+## Меню
+
+Під полем введення завжди є меню (як в інших ботах власника); кожен розділ має свої кнопки й «🏠 Головне меню» для повернення (`bot/menu.py`):
+
+| Розділ | Кнопки |
+|---|---|
+| Головне | 🆕 Нові вакансії · ⭐ Цікаві · 🔎 Фільтри · ⏰ Розклад · 📊 Стан · 🔄 Перевірити зараз · ⚙️ Налаштування · ❓ Довідка |
+| 🔎 Фільтри | 🔎 Слова пошуку · 📍 Міста · 🎚 Рівні · 🌍 Віддалено · 🗣 Мова вакансій · 📋 Усі налаштування |
+| ⚙️ Налаштування | 📬 Режим · 🧾 Формат · 🌐 Переклад · 💬 Мова бота · ⏸ Пауза · ▶️ Продовжити · ♻️ Скинути · 🧪 Тест |
+
+Налаштування з кількома варіантами (віддалено, режим, формат, мова бота, мова перекладу) відкривають повідомлення з кнопкою на кожен варіант; рівні й мова вакансій — перемикачі ✅/▫️; міста — «Лише Прага» або «Будь-яке місто». Слова пошуку, інші міста й час розсилки змінюються командами, які бот показує поруч. «♻️ Скинути» спершу перепитує.
 
 ## Змінні середовища (`.env`)
 

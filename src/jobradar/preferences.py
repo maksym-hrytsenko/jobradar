@@ -14,7 +14,7 @@ from .models import Level, WorkMode
 DEFAULT_INCLUDE = [
     "ai", "ml", "mlops", "ml ops", "llmops", "llm", "genai", "gen ai", "generative ai", "generativní ai",
     "machine learning", "deep learning", "strojové učení", "umělá inteligence", "umělou inteligenci",
-    "umělé inteligence", "rag", "agentic", "nlp", "computer vision",
+    "umělé inteligence", "rag", "agentic", "nlp",
 ]
 # Role words: the title must also name an engineering role ("AI Engineer", not "AI Sales Manager").
 DEFAULT_ROLES = [
@@ -34,6 +34,9 @@ DEFAULT_EXCLUDE = [
     "senior", "sr", "lead", "head of", "principal", "staff", "architect", "architekt", "expert",
     "director", "manager", "vice president", "sales", "obchodní", "obchodník", "account manager",
     "marketing", "recruiter", "ai ok", "php", "laravel",
+    # Outside the owner's direction: cybersecurity and computer vision.
+    "security", "cybersecurity", "cyber", "secops", "devsecops", "kyberbezpečnost", "kybernetické",
+    "kybernetická", "bezpečnost", "bezpečnosti", "bezpečnostní", "computer vision", "vision", "perception",
 ]
 
 
@@ -48,17 +51,17 @@ class Preferences:
     levels: list[str] = field(
         default_factory=lambda: [Level.INTERN, Level.JUNIOR, Level.MID, Level.UNKNOWN]
     )
-    cities: list[str] = field(default_factory=list)  # empty = any city
+    cities: list[str] = field(default_factory=lambda: ["Praha"])  # empty = any city
     remote: str = "any"  # any | only | exclude
     vacancy_languages: list[str] = field(default_factory=lambda: ["cs", "en", "unknown"])
     ui_language: str = "uk"  # uk | en
     translate_to: str = "uk"
     mode: str = "digest"  # digest | instant
-    digest_time: str = "09:00"
+    digest_times: list[str] = field(default_factory=lambda: ["09:00", "13:00", "18:00"])
     quiet_start: str = "22:00"  # "" disables quiet hours
     quiet_end: str = "08:00"
     format: str = "full"  # full | short
-    digest_limit: int = 40  # more than this in one digest -> the rest as a compact list
+    page_size: int = 10  # the "show 10" button
     paused: bool = False
 
     def to_dict(self) -> dict:
@@ -67,6 +70,8 @@ class Preferences:
     @classmethod
     def from_dict(cls, data: dict) -> Preferences:
         known = {f.name for f in fields(cls)}
+        if "digest_time" in data and "digest_times" not in data:  # settings saved before 2026-12-04
+            data = {**data, "digest_times": [data["digest_time"]]}
         prefs = cls(**{k: v for k, v in data.items() if k in known})
         prefs.levels = [str(x) for x in prefs.levels]
         return prefs

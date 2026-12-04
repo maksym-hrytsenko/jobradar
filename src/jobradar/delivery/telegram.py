@@ -81,6 +81,18 @@ class TelegramClient:
                 return None
             raise
 
+    async def edit_message(self, chat_id: int, message_id: int, text: str, reply_markup: dict | None = None) -> Any:
+        payload: dict[str, Any] = {"chat_id": chat_id, "message_id": message_id, "text": text[:MAX_TEXT],
+                                   "parse_mode": "HTML", "link_preview_options": {"is_disabled": True}}
+        if reply_markup:
+            payload["reply_markup"] = reply_markup
+        try:
+            return await self.call("editMessageText", payload)
+        except TelegramError as exc:
+            if "message is not modified" in exc.description:
+                return None
+            raise
+
     async def delete_message(self, chat_id: int, message_id: int) -> bool:
         """False when Telegram refuses (e.g. the message is older than 48 hours)."""
         try:

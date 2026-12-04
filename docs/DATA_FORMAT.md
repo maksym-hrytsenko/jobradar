@@ -32,7 +32,7 @@
 | `deliveries` | `job_id` | `status` (`pending`, `sent`, `skipped`), `reason` (чому відфільтровано), `matched` (слова, що збіглися), `sent_at`, `message_id` |
 | `decisions` | `job_id` | `interested` / `not_interested`, `decided_at` |
 | `translations` | `(job_id, lang)` | текст перекладу, провайдер |
-| `settings` | `key` | JSON: `preferences`, `telegram_offset`, `last_digest_date`, `heartbeat` |
+| `settings` | `key` | JSON: `preferences`, `telegram_offset`, `last_digest_slot` (останній оголошений час, `2026-12-04 13:00`), `announce_message_id` (повідомлення з кількістю, яке замінюється), `heartbeat` |
 | `source_runs` | `source` | останній запуск, останній успіх, помилка, скільки отримано й нових |
 | `ai_usage` | `(day, provider)` | символи (DeepL) або токени (Claude), вартість у USD, кількість викликів |
 

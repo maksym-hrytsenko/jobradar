@@ -76,18 +76,48 @@ def test_split_text():
     assert parts == ["a" * 3000, "b" * 3000]
 
 
-def test_digest_sends_once_per_day_and_never_twice(db, tg):
-    prefs = Preferences(mode="digest", digest_time="09:00")
+def test_digest_announces_count_with_buttons_at_each_time(db, tg):
+    prefs = Preferences(mode="digest", digest_times=["09:00", "13:00"], quiet_start="", quiet_end="")
     ingest(db, simulated_jobs(), prefs)
     pending = len(db.pending())
+    assert pending > 0
     assert run(notifier(db, tg, at(8, 59)).tick(prefs)) == 0
-    sent = run(notifier(db, tg, at(9, 0)).tick(prefs))
-    assert sent == pending
-    assert tg.sent[0]["text"].startswith("📬")
-    assert run(notifier(db, tg, at(15, 0)).tick(prefs)) == 0  # already today
-    # Same jobs arriving again are not new and are not sent again.
-    ingest(db, simulated_jobs(), prefs)
+    assert run(notifier(db, tg, at(9, 0)).tick(prefs)) == pending
+    first = tg.sent[-1]
+    assert first["text"].startswith("🆕") and str(pending) in first["text"]
+    buttons = [b["callback_data"] for row in first["reply_markup"]["inline_keyboard"] for b in row]
+    assert buttons == ["show:all"]  # fewer than a page: one button
+    assert len(db.pending()) == pending  # nothing sent until a button is pressed
+    assert run(notifier(db, tg, at(9, 30)).tick(prefs)) == 0  # this time was announced already
+    assert run(notifier(db, tg, at(13, 0)).tick(prefs)) == pending
+    assert tg.deleted == [first["message_id"]]  # the old count is replaced, not piled up
+
+
+def test_show_page_then_rest(db, tg):
+    prefs = Preferences(include=["engineer"], exclude=[], roles=[], cities=[], levels=["unknown"], page_size=2)
+    raws = [RawJob(source="t", source_id=str(i), url=f"https://e/{i}", title=f"Engineer {i}", company=f"C{i}")
+            for i in range(5)]
+    ingest(db, raws, prefs)
+    n = notifier(db, tg, at(10))
+    assert run(n.announce(prefs)) == 5
+    buttons = [b["callback_data"] for row in tg.sent[-1]["reply_markup"]["inline_keyboard"] for b in row]
+    assert buttons == ["show:2", "show:all"]
+    assert run(n.deliver(prefs, 2)) == 2
+    assert len(db.pending()) == 3
+    assert tg.sent[-1]["text"].startswith("🆕") and "3" in tg.sent[-1]["text"]  # what is left
+    assert run(n.deliver(prefs)) == 3
     assert db.pending() == []
+    # Same jobs arriving again are not new and are not sent again.
+    ingest(db, raws, prefs)
+    assert db.pending() == []
+
+
+def test_digest_time_in_quiet_hours_is_skipped(db, tg):
+    prefs = Preferences(mode="digest", digest_times=["07:00"], quiet_start="22:00", quiet_end="08:00")
+    ingest(db, simulated_jobs(), prefs)
+    assert run(notifier(db, tg, at(7, 0)).tick(prefs)) == 0
+    assert run(notifier(db, tg, at(9, 0)).tick(prefs)) == 0  # 07:00 is gone, the next time is tomorrow
+    assert tg.sent == []
 
 
 def test_instant_respects_quiet_hours(db, tg):
@@ -95,7 +125,7 @@ def test_instant_respects_quiet_hours(db, tg):
     ingest(db, simulated_jobs(), prefs)
     assert run(notifier(db, tg, at(23, 30)).tick(prefs)) == 0
     assert run(notifier(db, tg, at(8, 1)).tick(prefs)) > 0
-    assert not any(m["text"].startswith("📬") for m in tg.sent)  # no digest header in instant mode
+    assert not any(m["text"].startswith("🆕") for m in tg.sent)  # cards only, no count message
 
 
 def test_paused_sends_nothing(db, tg):
@@ -104,20 +134,9 @@ def test_paused_sends_nothing(db, tg):
     assert run(notifier(db, tg, at(12)).tick(prefs)) == 0
 
 
-def test_digest_overflow_goes_to_compact_list(db, tg):
-    prefs = Preferences(include=["engineer"], exclude=[], levels=["unknown", "junior", "mid"], digest_limit=2)
-    raws = [RawJob(source="t", source_id=str(i), url=f"https://e/{i}", title=f"Engineer {i} Kotlin", company=f"C{i}")
-            for i in range(5)]
-    ingest(db, raws, prefs)
-    sent = run(notifier(db, tg, at(10)).send_pending(prefs, digest=True))
-    assert sent == 5
-    assert db.pending() == []
-    assert "•" in tg.sent[-1]["text"] and tg.sent[-1]["text"].count("https://e/") == 3
-
-
 def test_send_time_refilter_skips_jobs_that_no_longer_match(db, tg):
     prefs = Preferences(include=["engineer"], exclude=[])
     ingest(db, [RawJob(source="t", source_id="1", url="https://e/1", title="ML Engineer", company="C")], prefs)
     prefs.exclude.append("ml")
-    assert run(notifier(db, tg, at(10)).send_pending(prefs, digest=True)) == 0
+    assert run(notifier(db, tg, at(10)).deliver(prefs)) == 0
     assert db.delivery_counts().get("skipped") == 1

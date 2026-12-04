@@ -16,7 +16,7 @@ def test_default_profile_on_simulated_vacancies(db):
     assert result.fetched == 11 and result.duplicates == 1
     sent_titles = {db.get_job(i).title for i in db.pending()}
     assert "Junior ML Engineer" in sent_titles
-    assert "MLOps Engineer" in sent_titles
+    assert "MLOps Engineer" not in sent_titles  # Brno: the starting profile is Prague only
     assert "AI Engineer – LLM aplikace" in sent_titles
     assert "Data Science Intern" not in sent_titles  # data science is outside the AI Engineer / MLOps profile
     assert "Senior Data Engineer" not in sent_titles

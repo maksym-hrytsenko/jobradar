@@ -42,7 +42,8 @@ config/sources.toml
 | `storage/db.py` | SQLite, міграції через `PRAGMA user_version` |
 | `delivery/telegram.py` | мінімальний клієнт Bot API на httpx |
 | `delivery/formatter.py` | картка вакансії (розширений і короткий формат), клавіатура |
-| `delivery/notifier.py` | дайджест/одразу, тихі години, ліміт дайджесту, «не надсилати двічі» |
+| `delivery/notifier.py` | повідомлення з кількістю нових вакансій і кнопками «Переглянути» або одразу, тихі години, «не надсилати двічі» |
+| `bot/menu.py` | динамічне меню внизу екрана: розділи й кнопки обома мовами |
 | `bot/handlers.py`, `bot/texts.py` | команди, кнопки, тексти українською та англійською |
 | `translate.py` | переклад за кнопкою: DeepL або Claude, кеш, бюджет |
 | `app.py`, `__main__.py` | збирання всього разом; CLI `run`, `simulate`, `check-sources`, `healthcheck` |
