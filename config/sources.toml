@@ -49,12 +49,13 @@ kind = "recruitee"
 token = "livesport"
 name = "Livesport"
 
-[sources.jooble]          # Jooble REST API. OFF: the jooble.org key returns only US jobs and
-enabled = false           # cz.jooble.org answers 403 for it (checked 2026-12-03, docs/SOURCES.md)
-interval_min = 360
-host = "cz.jooble.org"
-location = ""
+[sources.jooble]          # Jooble REST API. A key is per country: a jooble.org key gives US jobs only.
+enabled = false           # ON once JOOBLE_API_KEY is a Czech key from cz.jooble.org/api/about (docs/SOURCES.md)
+interval_min = 360        # 8 queries x 4 runs = 32 requests/day; the free key allows 100
+host = "jooble.org"       # the API host is the same for every country; the key decides the country
+location = "Praha"
 max_queries = 8
+queries = ["AI engineer", "AI developer", "MLOps", "machine learning", "LLM", "GenAI", "ML engineer", "umělá inteligence"]
 
 [sources.jobscz]          # Jobs.cz search pages (also covers Prace.cz: same ads). ON by the owner's decision
 enabled = true
