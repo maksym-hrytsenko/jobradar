@@ -1,6 +1,6 @@
 """Job sources. Importing this package registers every source in `base.REGISTRY`."""
 
-from . import ats, jobscz, jobstack, jooble, mpsv, simulator, startupjobs  # noqa: F401
+from . import ats, jobscz, jobstack, jooble, linkedin, mpsv, simulator, startupjobs  # noqa: F401
 from .base import REGISTRY, Source, SourceContext, build_sources, register
 
 SOURCE_TITLES = {
@@ -10,6 +10,7 @@ SOURCE_TITLES = {
     "jobstack": "Jobstack",
     "jobscz": "Jobs.cz",
     "jooble": "Jooble",
+    "linkedin": "LinkedIn",
     "simulator": "симуляція",
 }
 

@@ -63,3 +63,14 @@ interval_min = 360
 max_queries = 8
 # Search phrases (the profile's topic words are too short for a search box).
 queries = ["AI engineer", "AI developer", "MLOps", "machine learning", "LLM", "GenAI", "ML engineer", "umělá inteligence"]
+
+[sources.linkedin]        # LinkedIn public job search as a signed-out visitor. ON by the owner's decision:
+enabled = true            # robots.txt and the terms forbid it (docs/SOURCES.md); no account is used
+interval_min = 360
+min_interval = 6          # seconds between requests; LinkedIn answers 429 to bursts
+location = "Prague, Czechia"
+posted_within_hours = 168 # only listings from the last week
+pages = 2                 # 10 cards per page
+max_queries = 8
+max_details = 40          # description pages per run, only for listings not stored yet
+queries = ["AI engineer", "AI developer", "MLOps", "machine learning", "LLM", "GenAI", "ML engineer", "AI agents"]

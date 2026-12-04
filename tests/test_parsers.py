@@ -1,9 +1,14 @@
+import asyncio
 import gzip
 import json
 from pathlib import Path
 
-from jobradar.models import Employment, WorkMode
-from jobradar.sources import ats, jobscz, jobstack, jooble, mpsv, startupjobs
+import httpx
+
+from jobradar.http import PoliteClient
+from jobradar.models import Employment, Level, WorkMode
+from jobradar.sources import ats, jobscz, jobstack, jooble, linkedin, mpsv, startupjobs
+from jobradar.sources.base import SourceContext
 from jobradar.sources.jsonld import find_job_postings
 
 FIX = Path(__file__).parent / "fixtures"
@@ -147,3 +152,47 @@ def test_mpsv_isolated_parse_matches_in_process(tmp_path):
     assert [(j.source_id, j.title, j.salary, j.employment, j.location) for j in child] == [
         (j.source_id, j.title, j.salary, j.employment, j.location) for j in direct
     ]
+
+
+def test_linkedin_search_cards():
+    jobs = linkedin.parse_search((FIX / "linkedin_search.html").read_text())
+    assert [j.source_id for j in jobs] == ["4000000001", "4000000002"]
+    job = jobs[0]
+    assert job.url == "https://www.linkedin.com/jobs/view/4000000001/"
+    assert job.title == "Junior MLOps Engineer"
+    assert job.company == "Vymyšlená AI & Data s.r.o."
+    assert job.location == "Prague, Prague, Czechia"
+    assert job.posted_at.date().isoformat() == "2026-12-02"
+    assert jobs[1].company == "Smyšlená Firma a.s." and jobs[1].posted_at is None
+
+
+def test_linkedin_detail_fills_description_level_employment():
+    job = linkedin.parse_search((FIX / "linkedin_search.html").read_text())[0]
+    linkedin.parse_detail((FIX / "linkedin_detail.html").read_text(), job)
+    assert "MLflow a Kubernetes" in job.description
+    assert job.level is Level.JUNIOR
+    assert job.employment == [Employment.FULL_TIME]
+
+
+def test_linkedin_fetch_skips_robots_and_details_only_new():
+    search = (FIX / "linkedin_search.html").read_text()
+    detail = (FIX / "linkedin_detail.html").read_text()
+    requested = []
+
+    def handler(request):
+        requested.append(request.url.path)
+        if request.url.path == "/robots.txt":
+            return httpx.Response(200, text="User-agent: *\nDisallow: /\n")
+        if "seeMoreJobPostings" in request.url.path:
+            return httpx.Response(200, text=search)
+        return httpx.Response(200, text=detail)
+
+    http = PoliteClient(httpx.AsyncClient(transport=httpx.MockTransport(handler)), "jobradar-test", min_interval=0)
+    source = linkedin.LinkedInSource({"queries": ["MLOps"], "min_interval": 0})
+    ctx = SourceContext(http=http, known_ids={"4000000002"})
+    jobs = asyncio.run(source.fetch(ctx))
+    assert {j.source_id for j in jobs} == {"4000000001", "4000000002"}
+    assert "/robots.txt" not in requested
+    assert [p for p in requested if "jobPosting" in p] == ["/jobs-guest/jobs/api/jobPosting/4000000001"]
+    assert asyncio.run(source.fetch_description(
+        ctx, "https://cz.linkedin.com/jobs/view/junior-mlops-engineer-at-x-4000000001?position=1")).startswith("<p>")
