@@ -1,94 +1,101 @@
 # Job Radar
 
-Особистий Telegram-бот, який збирає вакансії з чеських сайтів і надсилає ті, що підходять під профіль: AI Engineer, ML Engineer, MLOps, Data, DevOps, Python, стажування (internship, trainee) і junior-позиції. Telegram: [@jobradar_daily_bot](https://t.me/jobradar_daily_bot).
+A personal Telegram bot that collects job vacancies from Czech job sites, normalizes and de-duplicates them, filters them against my profile (AI/ML engineering, MLOps, junior and internship roles in Prague) and sends the ones that fit, a few times a day.
 
-Бот відповідає лише своєму власнику (`TELEGRAM_OWNER_ID`), іншим не відповідає взагалі.
+[Українська версія](README.uk.md) · Status: in daily use, running on my Linux server since December 2026.
 
-## Що вміє перша версія
+## What it does
 
-- **Збирає вакансії** з Jobs.cz (і через нього Prace.cz), StartupJobs.cz, Jobstack.it, Jooble, LinkedIn (публічний пошук без акаунта, за рішенням власника), кар'єрних сторінок компаній через публічні API (Greenhouse, Lever, Workable, Recruitee, SmartRecruiters). Úřad práce реалізовано, але вимкнено. Чому так і що пропущено: [docs/SOURCES.md](docs/SOURCES.md).
-- **Нормалізує** заголовок, компанію, місто, формат роботи (офіс, гібрид, віддалено), навички, рівень, тип зайнятості, зарплату, мову вакансії, дату й джерело.
-- **Прибирає дублікати**: та сама вакансія з двох сайтів приходить одним повідомленням з позначкою «також: …».
-- **Фільтрує** за темою й роллю в назві (AI Engineer, MLOps, LLM…), стеком в описі (LangChain, PyTorch, MLflow…), виключеннями, рівнями, містами, віддаленою роботою й мовою. Стартовий профіль підібрано на реальних чеських вакансіях ([SETTINGS.md](docs/SETTINGS.md#звідки-цей-профіль)); усе змінюється командами бота.
-- **Надсилає** кілька разів на день (09:00, 13:00, 18:00) одне повідомлення з кількістю нових вакансій і кнопками «Переглянути 10» / «Переглянути все», або кожну вакансію одразу. Тихі години, розширений або короткий формат; одна вакансія не приходить двічі.
-- **Меню** внизу екрана з розділами «Фільтри» й «Налаштування»; варіанти налаштувань — кнопками.
-- **Перекладає опис** за кнопкою «🌐 Переклад» (DeepL Free або Claude Haiku), з кешем.
-- **Кнопки «👍 Цікавить» і «👎 Не цікавить»** записують рішення в базу й прибирають картку з чату (Telegram дозволяє це протягом 48 год), тож у чаті лишаються лише неперевірені вакансії. Ті, що цікавлять: `/liked`.
-- **Тестовий режим** із вигаданими вакансіями: `/test` у боті, `jobradar simulate` у терміналі або `SIMULATE=1`.
+- **Collects** vacancies from six sources: Jobs.cz (and Prace.cz through it), StartupJobs.cz, Jobstack.it, the Jooble API, LinkedIn public job search (signed-out, no account), and company career pages through public ATS APIs (Greenhouse, Lever, Workable, Recruitee, SmartRecruiters).
+- **Normalizes** title, company, city, work mode (office / hybrid / remote), skills, seniority, employment type, salary, language and date.
+- **De-duplicates** across sites: the same vacancy from two sites arrives as one message marked "also on: …".
+- **Filters** by topic and role words in the title, a tech-stack rule for the description, exclusions, levels, cities, remote work and language. Every verdict has a reason (`match`, `exclude:senior`, `data-stack`…), so a wrong decision is easy to trace and turn into a test.
+- **Delivers** a digest at set times (or each vacancy at once), with quiet hours; a vacancy is never sent twice.
+- **Feedback buttons:** 👍 saves the vacancy to `/liked` and removes the card, 👎 removes it; the chat holds only unchecked vacancies.
+- **Translation on demand** (DeepL Free or Claude Haiku) with a cache and a daily cost budget; every paid call is logged.
 
-## Швидкий старт (локально)
+Example card (English interface):
+
+```
+Junior ML Engineer
+🏢 Neuronka s.r.o.
+📍 Praha · hybrid
+🎚 junior · full-time
+💰 55 000–75 000 Kč/mo
+🧩 Python, Machine Learning, PyTorch, MLflow, Docker
+🗣 Czech
+🔗 StartupJobs · posted 01.01.2026
+[🌐 Translate]  [👍 Interested]  [👎 Not interested]
+```
+
+## Architecture
+
+One Python process (asyncio) with two loops: Telegram long polling and a scheduler that runs due sources and deliveries every minute. Storage is a single SQLite file; no queues, cron or external services.
+
+```mermaid
+flowchart LR
+    S[sources/*.py<br/>PoliteClient] -->|RawJob| N[normalize/]
+    N -->|Job| D[(SQLite<br/>jobs, job_links)]
+    D --> F{filters.match}
+    F -->|pending| Q[deliveries]
+    Q --> T[notifier<br/>digest / instant, quiet hours]
+    T --> TG[Telegram card<br/>Translate / 👍 / 👎]
+    TG --> H[bot handlers<br/>decisions, translations]
+```
+
+Key decisions (details in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), in Ukrainian):
+
+- **Polite scraping only:** public pages, sitemaps, schema.org markup and official APIs; robots.txt, per-host pauses of 2–4 s and `Retry-After` are honored; on 401/403/CAPTCHA a source stops instead of retrying with other headers. Terms of use and robots.txt checks per source are recorded in [docs/SOURCES.md](docs/SOURCES.md).
+- **Two-step de-duplication:** an exact key (normalized company + title), then a fuzzy title match within the same company over 45 days; different seniority levels never merge.
+- **Filter runs twice:** when a vacancy is stored and again before it is sent (settings may have changed).
+- **Skills without AI:** a dictionary of ~60 technologies with synonyms, matched without folding diacritics so the Czech "růst" never becomes Rust. Cheap and predictable.
+- **Paid AI only on a button press,** cached, with a daily budget.
+- **Minimal dependencies:** `httpx`, `tzdata`; the `anthropic` SDK is optional and imported lazily.
+
+## Tech stack
+
+Python 3.11+ (asyncio), httpx, SQLite, Telegram Bot API (own minimal client), Anthropic API (Claude Haiku) or DeepL, pytest, systemd or Docker.
+
+## Run it
 
 ```sh
 git clone https://github.com/maksym-hrytsenko/jobradar.git
 cd jobradar
-make install                 # .venv + залежності + pytest
-cp .env.example .env         # впишіть TELEGRAM_BOT_TOKEN і TELEGRAM_OWNER_ID
-make test                    # тести без мережі
-.venv/bin/jobradar simulate     # як виглядатимуть повідомлення (без Telegram і сайтів)
-.venv/bin/jobradar check-sources  # один прохід по реальних джерелах, нічого не зберігає
-make run                     # запуск бота
+make install                    # .venv + dependencies + pytest
+cp .env.example .env            # TELEGRAM_BOT_TOKEN and TELEGRAM_OWNER_ID
+make test                       # offline tests
+.venv/bin/jobradar simulate     # sample messages from simulated vacancies (no Telegram, no network)
+.venv/bin/jobradar check-sources  # one pass over the real sources, stores nothing
+make run                        # start the bot
 ```
 
-Як створити бота й де взяти кожен ключ: [docs/BOTFATHER.md](docs/BOTFATHER.md). Розгортання на сервері (systemd або Docker): [docs/DEPLOY.md](docs/DEPLOY.md).
+Docker: `docker compose up -d` (see [docker-compose.yml](docker-compose.yml)). Server deployment with systemd, backups and a health check: [docs/DEPLOY.md](docs/DEPLOY.md).
 
-## Команди бота
+The bot answers only its owner (`TELEGRAM_OWNER_ID`) in a private chat and ignores everyone else.
 
-| Команда | Що робить |
-|---|---|
-| `/settings` | усі налаштування |
-| `/keywords` | слова для пошуку й виключення |
-| `/include mlops, ml engineer` | додати слова для пошуку |
-| `/exclude senior, sales` | додати виключення |
-| `/remove nlp` | прибрати слово з усіх списків |
-| `/levels intern junior mid unknown` | рівні |
-| `/cities Praha, Brno` / `/cities all` | міста |
-| `/remote any\|only\|exclude` | віддалена робота |
-| `/vlang cs en unknown` | мова вакансій |
-| `/description on\|off` | шукати слова також в описі |
-| `/mode digest\|instant` | дайджест чи одразу |
-| `/digest 09:00, 13:00, 18:00` | коли писати про нові вакансії |
-| `/quiet 22:00-08:00` / `/quiet off` | тихі години |
-| `/format full\|short` | формат повідомлень |
-| `/translate uk` | мова перекладу |
-| `/ui uk\|en` | мова інтерфейсу |
-| `/pause`, `/resume` | призупинити чи відновити надсилання |
-| `/status` | стан джерел і лічильники |
-| `/now` | перевірити джерела зараз |
-| `/send` | показати нові вакансії зараз |
-| `/menu` | меню внизу екрана |
-| `/liked` | вакансії з позначкою «цікавить» |
-| `/test` | тестові вакансії |
-| `/reset` | стартові налаштування |
+## Tests
 
-Детально про кожне налаштування: [docs/SETTINGS.md](docs/SETTINGS.md).
+`make test` runs 107 tests without network access: parsers on fixture pages (invented data in the real page structure), normalization, de-duplication, filters, delivery, bot commands and buttons, translation cache and budget. Real APIs are never called in tests (fake clients, `httpx.MockTransport`).
 
-## Документація
-
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): модулі, потік даних, як додати джерело, як вбудуються відгуки на вакансії
-- [docs/SOURCES.md](docs/SOURCES.md): джерела, robots.txt, умови використання, частота, якість даних
-- [docs/DATA_FORMAT.md](docs/DATA_FORMAT.md): поля вакансії й таблиці бази
-- [docs/SETTINGS.md](docs/SETTINGS.md): налаштування бота й змінні `.env`
-- [docs/DEPLOY.md](docs/DEPLOY.md): деплой, перевірка здоров'я, логи, бекапи
-- [docs/COSTS.md](docs/COSTS.md): вартість ШІ й перекладу, навантаження, ліміти Telegram і джерел
-- [docs/ROADMAP.md](docs/ROADMAP.md): що далі
-- [docs/BOTFATHER.md](docs/BOTFATHER.md): дані для BotFather і ключі
-- [CLAUDE.md](CLAUDE.md): правила розробки
-
-## Структура
+## Project layout
 
 ```
 src/jobradar/
-  sources/      джерела (один файл на джерело, реєстр @register)
-  normalize/    поля: рівень, місто, навички, зарплата, мова
-  dedup.py      дублікати між сайтами
-  filters.py    відповідність профілю
-  pipeline.py   джерело -> нормалізація -> база -> фільтр -> черга
-  delivery/     Telegram API, формат повідомлень, дайджест/одразу
-  bot/          команди, кнопки, тексти
-  translate.py  переклад за кнопкою
-  storage/      SQLite
-  http.py       ввічливі запити (robots.txt, паузи, без обходу блокувань)
-config/sources.toml   які джерела ввімкнені й як часто
-deploy/               systemd і скрипт деплою
-tests/                тести (без мережі)
+  sources/      one file per source, @register registry
+  normalize/    fields: level, city, skills, salary, language
+  dedup.py      cross-site duplicates
+  filters.py    profile match with a reason
+  pipeline.py   source -> normalize -> database -> filter -> queue
+  delivery/     Telegram API client, message format, digest / instant
+  bot/          commands, buttons, texts (Ukrainian and English)
+  translate.py  on-demand translation
+  storage/      SQLite with migrations
+  http.py       polite requests
+config/sources.toml   which sources are on and how often
+deploy/               systemd unit and deploy script
+tests/                offline tests
 ```
+
+## Documentation
+
+In Ukrainian: [architecture](docs/ARCHITECTURE.md), [sources and their terms](docs/SOURCES.md), [data format](docs/DATA_FORMAT.md), [settings and commands](docs/SETTINGS.md), [deployment](docs/DEPLOY.md), [costs](docs/COSTS.md), [roadmap](docs/ROADMAP.md).
