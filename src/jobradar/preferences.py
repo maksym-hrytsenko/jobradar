@@ -37,7 +37,20 @@ DEFAULT_EXCLUDE = [
     # Outside the owner's direction: cybersecurity and computer vision.
     "security", "cybersecurity", "cyber", "secops", "devsecops", "kyberbezpečnost", "kybernetické",
     "kybernetická", "bezpečnost", "bezpečnosti", "bezpečnostní", "computer vision", "vision", "perception",
+] + [
+    # Data roles where AI is only a tool, not the core of the job (owner's decision, 2026-12-05):
+    # "Data Engineer – Data Platform & AI Enablement", "AI & Data Analytics Intern".
+    "data engineer", "data engineers", "data engineering", "datový inženýr", "datová inženýrka",
+    "data analyst", "data analytics", "analyst", "analytics", "analytik", "analytička",
+    "business intelligence", "bi developer", "databricks",
 ]
+
+# Words added to the default profile after it was first saved. A saved profile older than
+# PROFILE_VERSION gets them on load, so the owner does not have to /reset.
+PROFILE_VERSION = 2
+PROFILE_UPGRADES: dict[int, dict[str, list[str]]] = {
+    2: {"exclude": DEFAULT_EXCLUDE[DEFAULT_EXCLUDE.index("data engineer"):]},
+}
 
 
 @dataclass
@@ -63,6 +76,7 @@ class Preferences:
     format: str = "full"  # full | short
     page_size: int = 10  # the "show 10" button
     paused: bool = False
+    profile_version: int = PROFILE_VERSION
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -73,6 +87,13 @@ class Preferences:
         if "digest_time" in data and "digest_times" not in data:  # settings saved before 2026-12-04
             data = {**data, "digest_times": [data["digest_time"]]}
         prefs = cls(**{k: v for k, v in data.items() if k in known})
+        if "profile_version" not in data:  # saved before versioning: the first profile
+            prefs.profile_version = 1
+        for version in range(prefs.profile_version + 1, PROFILE_VERSION + 1):
+            for name, words in PROFILE_UPGRADES.get(version, {}).items():
+                current: list[str] = getattr(prefs, name)
+                current.extend(w for w in words if w not in current)
+        prefs.profile_version = max(prefs.profile_version, PROFILE_VERSION)
         prefs.levels = [str(x) for x in prefs.levels]
         return prefs
 

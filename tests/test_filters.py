@@ -55,6 +55,33 @@ def test_stack_rule_for_titles_without_topic_words():
     assert match(job("Java Developer", description=one), Preferences(stack_min=1)).ok
 
 
+def test_data_roles_with_ai_as_a_tool_are_excluded():
+    # Vacancies the owner rejected on 2026-12-05: the job is data work, AI is only a tool.
+    prefs = Preferences()
+    assert match(job("Data Engineer - Data Platform & AI Enablement"), prefs).reason == "exclude:data engineer"
+    assert match(job("AI & Data Analytics Intern | Part-Time"), prefs).reason == "exclude:data analytics"
+    assert match(job("Data Engineer - Azure Databricks / AI & Data Platforms"), prefs).reason == "exclude:data engineer"
+    data_job = "Build ETL pipelines in Spark on AWS and GCP, support MLOps for machine learning teams."
+    v = match(job("Programátor", description=data_job), prefs)
+    assert not v.ok and v.reason == "data-stack"
+    # AI stack that outweighs the data tools still passes.
+    ai_job = "Build RAG with LangChain and OpenAI, fine-tuning LLM, data from Spark."
+    assert match(job("Programátor", description=ai_job), prefs).reason == "stack"
+    assert match(job("ML Engineer"), prefs).ok
+
+
+def test_saved_profile_gets_new_default_words():
+    old = Preferences().to_dict()
+    del old["profile_version"]
+    old["exclude"] = ["senior", "php", "moje slovo"]
+    prefs = Preferences.from_dict(old)
+    assert "data engineer" in prefs.exclude and "moje slovo" in prefs.exclude
+    assert prefs.exclude.count("senior") == 1
+    # An up-to-date profile is left as the owner set it.
+    prefs.exclude.remove("analyst")
+    assert "analyst" not in Preferences.from_dict(prefs.to_dict()).exclude
+
+
 def test_include_in_description_only_when_enabled():
     # Skills found in the description are always searchable; plain description words only on request.
     j = job("Software Engineer", description="We build recommendation systems")

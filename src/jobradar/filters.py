@@ -64,6 +64,10 @@ def match(job: Job, prefs: Preferences) -> Verdict:
     stack_text = _searchable(job, with_description=True)
     stack = [word for word in prefs.stack if contains_keyword(stack_text, word)]
     if prefs.stack and len(stack) >= max(1, prefs.stack_min):
+        # A data job that mentions ML on the side ("Programátor": Spark, ETL, MLOps) is not an AI job.
+        data = [word for word in DATA_TOOLS if contains_keyword(stack_text, word)]
+        if len(data) >= len(stack):
+            return Verdict(False, "data-stack", data)
         return Verdict(True, "stack", stack)
     if matched:
         # "Junior Marketing Specialist" matches "junior" but is not a tech job.
@@ -76,3 +80,11 @@ LEVEL_WORDS = {
     "junior", "jr", "intern", "internship", "trainee", "traineeship", "graduate", "absolvent",
     "staz", "stazista", "student", "entry level", "medior", "mid",
 }
+
+# Data-engineering tools. Through the stack rule a vacancy passes only when its AI stack
+# outweighs these: otherwise AI is a side tool of a data job.
+DATA_TOOLS = [
+    "spark", "pyspark", "etl", "elt", "airflow", "dbt", "databricks", "snowflake", "kafka", "hadoop",
+    "hive", "bigquery", "redshift", "data warehouse", "data warehousing", "data lake", "power bi",
+    "tableau", "looker",
+]

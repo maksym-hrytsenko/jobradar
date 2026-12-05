@@ -542,11 +542,13 @@ class BotHandlers:
         if action in ("like", "dislike"):
             decision = "interested" if action == "like" else "not_interested"
             self.db.set_decision(job_id, decision)
-            # "Not interested" removes the card from the chat; Telegram allows it for 48 hours,
+            # Either decision removes the card, so the chat holds only unchecked vacancies;
+            # liked ones stay in /liked. Telegram allows deleting for 48 hours,
             # older cards only get the marked button.
-            if action == "dislike" and message.get("message_id"):
+            if message.get("message_id"):
                 if await self.tg.delete_message(self.owner_id, message["message_id"]):
-                    await self.tg.answer_callback(cq["id"], t(lang, "disliked_removed"))
+                    await self.tg.answer_callback(
+                        cq["id"], t(lang, "liked_removed" if action == "like" else "disliked_removed"))
                     return
             await self.tg.answer_callback(cq["id"], t(lang, "liked_saved" if action == "like" else "disliked_saved"))
             if message.get("message_id"):

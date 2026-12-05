@@ -143,10 +143,13 @@ def test_feedback_buttons_store_decision(db, tg):
           "message": {"message_id": 5, "chat": {"type": "private"}}}
     run(bot.handle_update({"update_id": 3, "callback_query": cq}))
     assert db.get_decision(job_id) == "interested"
-    assert tg.markups and tg.markups[0][0] == 5
+    assert tg.deleted == [5]  # a liked card leaves the chat too: it lives in /liked
+    assert tg.callbacks[-1][1] == "Збережено в /liked і прибрано з чату"
+    run(bot.handle_update(msg("/liked")))
+    assert "ML Engineer" in tg.sent[-1]["text"]
     run(bot.handle_update({"update_id": 4, "callback_query": {**cq, "data": f"dislike:{job_id}"}}))
     assert db.get_decision(job_id) == "not_interested"
-    assert tg.deleted == [5]
+    assert tg.deleted == [5, 5]
     assert tg.callbacks[-1][1] == "Прибрано: не цікавить"
     run(bot.handle_update(msg("/liked")))
     assert "Поки немає" in tg.sent[-1]["text"]

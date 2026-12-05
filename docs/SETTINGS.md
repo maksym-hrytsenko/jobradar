@@ -9,7 +9,7 @@
 | Тема в назві (`/include`) | ai, ml, mlops, ml ops, llmops, llm, genai, gen ai, generative ai, generativní ai, machine learning, deep learning, strojové učení, umělá inteligence, umělou inteligenci, umělé inteligence, rag, agentic, nlp |
 | Роль у назві (`/roles`) | engineer, engineers, engineering, developer, developers, inženýr, inženýrka, inženýři, vývojář, vývojářka, vývojáři, programátor, programátorka, builder, intern, internship, trainee, stážista, stážistka, stáž |
 | Стек (`/stack`), потрібно 2 слова | llm, rag, langchain, langgraph, llamaindex, pytorch, tensorflow, hugging face, mlflow, kubeflow, sagemaker, vertex ai, azure ml, vector database, embeddings, openai, claude, gemini, ai agents, agentic, prompt engineering, fine-tuning, mcp, vllm, mlops, machine learning |
-| Виключення (`/exclude`) | senior, sr, lead, head of, principal, staff, architect, architekt, expert, director, manager, vice president, sales, obchodní, obchodník, account manager, marketing, recruiter, ai ok, php, laravel, security, cybersecurity, cyber, secops, devsecops, kyberbezpečnost, kybernetické, kybernetická, bezpečnost, bezpečnosti, bezpečnostní, computer vision, vision, perception |
+| Виключення (`/exclude`) | senior, sr, lead, head of, principal, staff, architect, architekt, expert, director, manager, vice president, sales, obchodní, obchodník, account manager, marketing, recruiter, ai ok, php, laravel, security, cybersecurity, cyber, secops, devsecops, kyberbezpečnost, kybernetické, kybernetická, bezpečnost, bezpečnosti, bezpečnostní, computer vision, vision, perception, data engineer, data engineers, data engineering, datový inženýr, datová inženýrka, data analyst, data analytics, analyst, analytics, analytik, analytička, business intelligence, bi developer, databricks |
 | Рівні | intern, junior, mid, unknown |
 | Міста | Praha (віддалені й без міста проходять завжди) |
 | Віддалено | так, разом з офісом (`any`) |
@@ -38,14 +38,14 @@
 
 Порядок перевірок (`filters.py`), перша невдала зупиняє:
 
-1. **Виключення** шукаються лише в заголовку (в описах часто пишуть «senior colleagues»).
+1. **Виключення** шукаються лише в заголовку (в описах часто пишуть «senior colleagues»). Посади з даними (Data Engineer, Data Analytics, Analyst, BI) виключено з 5.12.2026: у них ШІ лише інструмент, а не суть роботи. Профіль, збережений раніше, отримує ці слова автоматично (`profile_version`); `/remove` прибирає будь-яке з них.
 2. **Рівень** вакансії має бути серед вибраних. `unknown` — рівень не вказано; прибирати його не радимо, бо так зникне більшість вакансій.
 3. **Віддалено:** `only` — лише віддалені, `exclude` — без віддалених, `any` — усі.
 4. **Міста.** Віддалені вакансії проходять незалежно від міста; вакансії з невідомим містом теж проходять (краще зайве повідомлення, ніж пропущена вакансія).
 5. **Мова вакансії** (`cs`, `en`, `unknown`).
 6. **Роль.** У заголовку має бути слово ролі (`/roles`: engineer, developer, vývojář, intern…): так «AI Governance Specialist» чи «AI Sales Manager» не проходять. Порожній список ролей вимикає цю перевірку.
 7. **Тема.** Вакансія проходить, якщо в заголовку є слово теми (`/include`: ai, ml, mlops, llm, rag…). З `/description on` слова теми шукаються ще й в описі. Регістр, діакритика й дефіси не важливі: «ml engineer» знайде «ML-Engineer», «stazista» знайде «Stážista».
-8. **Стек.** Якщо слова теми в заголовку немає, вакансія все одно проходить, коли в її навичках і описі є щонайменше `stack_min` слів стеку (`/stack`, за замовчуванням 2): «Python Developer», що будує RAG на LangChain і OpenAI.
+8. **Стек.** Якщо слова теми в заголовку немає, вакансія все одно проходить, коли в її навичках і описі є щонайменше `stack_min` слів стеку (`/stack`, за замовчуванням 2): «Python Developer», що будує RAG на LangChain і OpenAI. Але якщо інструментів даних (Spark, ETL, Airflow, dbt, Databricks, Snowflake, Kafka, Power BI…) в описі не менше, ніж слів стеку, вакансія не проходить (`data-stack`): це робота з даними, де ШІ лише інструмент.
 9. Якщо збіглися лише слова рівня (junior, internship, …), а технічних навичок у вакансії не знайдено, вона не проходить.
 
 Після зміни слів, рівнів, міст чи мови бот повертає в чергу вакансії за останні 3 дні, які тепер підходять.
