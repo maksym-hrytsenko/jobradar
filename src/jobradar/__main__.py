@@ -1,9 +1,10 @@
-"""Command line: jobradar run | simulate | check-sources | healthcheck."""
+"""Command line: jobradar run | simulate | check-sources | healthcheck | export-liked."""
 
 from __future__ import annotations
 
 import argparse
 import asyncio
+import json
 import re
 import sys
 from datetime import UTC, datetime
@@ -130,6 +131,18 @@ def cmd_healthcheck(_args) -> int:
     return 0 if age <= HEARTBEAT_MAX_AGE else 1
 
 
+def cmd_export_liked(_args) -> int:
+    """Print the vacancies marked "interested" as JSON. Opens the database read-only."""
+    from .export import export_liked
+
+    cfg = Config.from_env(require_telegram=False)
+    if not cfg.db_path.exists():
+        print(f"no database at {cfg.db_path}", file=sys.stderr)
+        return 1
+    print(json.dumps(export_liked(cfg.db_path), ensure_ascii=False))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="jobradar", description="Telegram bot with Czech job vacancies")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -142,6 +155,7 @@ def main(argv: list[str] | None = None) -> int:
     chk.add_argument("only", nargs="*", help="source names (default: all enabled)")
     chk.set_defaults(func=cmd_check_sources)
     sub.add_parser("healthcheck", help="exit 0 when the bot is alive").set_defaults(func=cmd_healthcheck)
+    sub.add_parser("export-liked", help="print liked vacancies as JSON (read-only)").set_defaults(func=cmd_export_liked)
     args = parser.parse_args(argv)
     return args.func(args)
 

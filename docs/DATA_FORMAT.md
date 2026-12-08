@@ -48,3 +48,19 @@ SELECT reason, COUNT(*) FROM deliveries WHERE queued_at > datetime('now','-1 day
 -- вакансії з кількох сайтів
 SELECT j.title, GROUP_CONCAT(l.source) FROM jobs j JOIN job_links l ON l.job_id = j.id GROUP BY j.id HAVING COUNT(*) > 1;
 ```
+
+## Експорт уподобаних вакансій (`jobradar export-liked`)
+
+Друкує JSON у stdout; базу відкриває лише для читання, тож команду можна запускати під час роботи бота. Нові вакансії першими.
+
+```json
+{"version": 1, "exported_at": "2026-12-08T12:00:00+00:00", "vacancies": [{
+  "id": 17, "title": "…", "company": "…", "city": "Praha", "location": "…", "work_mode": "hybrid",
+  "level": "junior", "language": "en", "posted_at": null, "url": "https://…", "source": "startupjobs",
+  "description": "…", "decided_at": "2026-12-08T09:12:00+00:00",
+  "employment": ["full_time"], "skills": ["Python"],
+  "salary": {"min": 50000, "max": 70000, "currency": "CZK", "period": "month"},
+  "links": [{"source": "startupjobs", "url": "https://…"}]}]}
+```
+
+`description` може бути порожнім (деякі джерела не дають опису в списку). `version` зростає, коли поле зникає чи змінює зміст.

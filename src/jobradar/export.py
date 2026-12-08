@@ -1,0 +1,42 @@
+"""Read-only JSON export of the vacancies the owner marked "interested".
+
+Consumed by other tools (over SSH or locally). The format is described in docs/DATA_FORMAT.md;
+bump EXPORT_VERSION when a field changes its meaning or disappears.
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from contextlib import closing
+from pathlib import Path
+
+from .storage.db import now_iso
+
+EXPORT_VERSION = 1
+
+
+def export_liked(db_path: Path) -> dict:
+    with closing(sqlite3.connect(f"{Path(db_path).resolve().as_uri()}?mode=ro", uri=True)) as conn:
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute(
+            """SELECT j.*, d.decided_at FROM decisions d JOIN jobs j ON j.id = d.job_id
+               WHERE d.decision = 'interested' ORDER BY d.decided_at DESC, j.id DESC"""
+        ).fetchall()
+        vacancies = [_vacancy(conn, row) for row in rows]
+    return {"version": EXPORT_VERSION, "exported_at": now_iso(), "vacancies": vacancies}
+
+
+def _vacancy(conn: sqlite3.Connection, row: sqlite3.Row) -> dict:
+    links = conn.execute(
+        "SELECT source, url FROM job_links WHERE job_id=? ORDER BY first_seen, source", (row["id"],)
+    ).fetchall()
+    plain = ("id", "title", "company", "city", "location", "work_mode", "level", "language",
+             "posted_at", "url", "source", "description", "decided_at")
+    return {
+        **{key: row[key] for key in plain},
+        "employment": json.loads(row["employment"]),
+        "skills": json.loads(row["skills"]),
+        "salary": json.loads(row["salary"]) if row["salary"] else None,
+        "links": [{"source": link["source"], "url": link["url"]} for link in links],
+    }

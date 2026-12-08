@@ -45,8 +45,9 @@ config/sources.toml
 | `delivery/notifier.py` | повідомлення з кількістю нових вакансій і кнопками «Переглянути» або одразу, тихі години, «не надсилати двічі» |
 | `bot/menu.py` | динамічне меню внизу екрана: розділи й кнопки обома мовами |
 | `bot/handlers.py`, `bot/texts.py` | команди, кнопки, тексти українською та англійською |
+| `export.py` | JSON з уподобаними вакансіями для інших інструментів (лише читання) |
 | `translate.py` | переклад за кнопкою: DeepL або Claude, кеш, бюджет |
-| `app.py`, `__main__.py` | збирання всього разом; CLI `run`, `simulate`, `check-sources`, `healthcheck` |
+| `app.py`, `__main__.py` | збирання всього разом; CLI `run`, `simulate`, `check-sources`, `healthcheck`, `export-liked` |
 
 ## Ключові рішення
 
