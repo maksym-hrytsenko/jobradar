@@ -49,18 +49,34 @@ SELECT reason, COUNT(*) FROM deliveries WHERE queued_at > datetime('now','-1 day
 SELECT j.title, GROUP_CONCAT(l.source) FROM jobs j JOIN job_links l ON l.job_id = j.id GROUP BY j.id HAVING COUNT(*) > 1;
 ```
 
-## Експорт уподобаних вакансій (`jobradar export-liked`)
+## Експорт (`jobradar export`)
 
-Друкує JSON у stdout; базу відкриває лише для читання, тож команду можна запускати під час роботи бота. Нові вакансії першими.
+Друкує JSON у stdout; базу відкриває лише для читання, тож команду можна запускати під час роботи бота.
 
 ```json
-{"version": 1, "exported_at": "2026-12-08T12:00:00+00:00", "vacancies": [{
+{"version": 2, "exported_at": "2026-12-08T12:00:00+00:00",
+ "sprint": {"id": "…", "name": "…", "active": true, "include": [], "exclude": [], "changed_at": "…"},
+ "vacancies": [{
   "id": 17, "title": "…", "company": "…", "city": "Praha", "location": "…", "work_mode": "hybrid",
   "level": "junior", "language": "en", "posted_at": null, "url": "https://…", "source": "startupjobs",
   "description": "…", "decided_at": "2026-12-08T09:12:00+00:00",
   "employment": ["full_time"], "skills": ["Python"],
   "salary": {"min": 50000, "max": 70000, "currency": "CZK", "period": "month"},
-  "links": [{"source": "startupjobs", "url": "https://…"}]}]}
+  "links": [{"source": "startupjobs", "url": "https://…"}]}],
+ "found": [{"id": 17, "title": "…", "company": "…", "source": "startupjobs", "level": "junior", "language": "en",
+  "url": "https://…", "found_at": "…", "decision": "interested", "decided_at": "…"}]}
 ```
 
-`description` може бути порожнім (деякі джерела не дають опису в списку). `version` зростає, коли поле зникає чи змінює зміст.
+- `vacancies`: лише «цікавить», повні дані. `description` може бути порожнім.
+- `found`: усе, що пройшло фільтр; `decision`: `interested`, `not_interested` або `null`.
+- `sprint`: `null`, якщо спринт ніколи не задавали.
+- `version` зростає, коли поле зникає чи змінює зміст.
+
+## Спринт (`jobradar sprint`)
+
+Читає з stdin JSON `{"id", "name", "active", "include": [], "exclude": []}` і зберігає в `settings.sprint`.
+
+- Спринт не задано: бот працює як звичайно.
+- `active: true`: вакансії надсилаються. `include` (якщо не порожній) замінює слова теми, `exclude` додається до виключень; збережені налаштування бота не змінюються.
+- `active: false`: вакансії збираються й лишаються в черзі. `/send` показує їх вручну.
+- На старті спринту відфільтроване за час паузи (щонайменше за 3 дні) перевіряється знову з його словами.

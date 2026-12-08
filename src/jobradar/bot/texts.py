@@ -138,6 +138,8 @@ TEXTS: dict[str, dict[str, str]] = {
         "status_head": "<b>Стан</b>\nВакансій у базі: {jobs}\nНадіслано: {sent}, в черзі: {pending}, "
                        "відфільтровано: {skipped}\nПереклад: {provider}\n\n<b>Джерела</b>",
         "status_line": "{icon} {title}: {when}, отримано {fetched}, нових {new}{error}",
+        "sprint_active": "🏃 Спринт: {name}{words}",
+        "sprint_hold": "⏸ Спринт «{name}» завершено: вакансії накопичуються в черзі. /send — показати зараз.",
         "status_never": "ще не запускалося",
         "status_disabled": "⚪️ {title}: вимкнено ({reason})",
         "btn_translate": "🌐 Переклад",
@@ -327,6 +329,8 @@ TEXTS: dict[str, dict[str, str]] = {
         "status_head": "<b>Status</b>\nVacancies stored: {jobs}\nSent: {sent}, queued: {pending}, filtered out: {skipped}\n"
                        "Translation: {provider}\n\n<b>Sources</b>",
         "status_line": "{icon} {title}: {when}, fetched {fetched}, new {new}{error}",
+        "sprint_active": "🏃 Sprint: {name}{words}",
+        "sprint_hold": "⏸ Sprint “{name}” is over: vacancies wait in the queue. /send shows them now.",
         "status_never": "not run yet",
         "status_disabled": "⚪️ {title}: disabled ({reason})",
         "btn_translate": "🌐 Translate",

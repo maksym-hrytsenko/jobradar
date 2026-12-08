@@ -1,7 +1,8 @@
-"""Read-only JSON export of the vacancies the owner marked "interested".
+"""Read-only JSON export for the owner's desktop app (over SSH or locally).
 
-Consumed by other tools (over SSH or locally). The format is described in docs/DATA_FORMAT.md;
-bump EXPORT_VERSION when a field changes its meaning or disappears.
+`vacancies`: full data of those marked "interested". `found`: short rows for every vacancy that
+passed the filter, with the decision, for statistics. `sprint`: the state set by `jobradar sprint`.
+The format is described in docs/DATA_FORMAT.md; bump EXPORT_VERSION when a field changes its meaning.
 """
 
 from __future__ import annotations
@@ -13,18 +14,32 @@ from pathlib import Path
 
 from .storage.db import now_iso
 
-EXPORT_VERSION = 1
+EXPORT_VERSION = 2
 
 
-def export_liked(db_path: Path) -> dict:
+def export(db_path: Path) -> dict:
     with closing(sqlite3.connect(f"{Path(db_path).resolve().as_uri()}?mode=ro", uri=True)) as conn:
         conn.row_factory = sqlite3.Row
+        conn.execute("BEGIN")  # one consistent snapshot while the bot keeps writing
         rows = conn.execute(
             """SELECT j.*, d.decided_at FROM decisions d JOIN jobs j ON j.id = d.job_id
                WHERE d.decision = 'interested' ORDER BY d.decided_at DESC, j.id DESC"""
         ).fetchall()
         vacancies = [_vacancy(conn, row) for row in rows]
-    return {"version": EXPORT_VERSION, "exported_at": now_iso(), "vacancies": vacancies}
+        found = conn.execute(
+            """SELECT j.id, j.title, j.company, j.source, j.level, j.language, j.url,
+                      COALESCE(q.queued_at, j.first_seen) AS found_at, d.decision, d.decided_at
+               FROM jobs j LEFT JOIN deliveries q ON q.job_id = j.id LEFT JOIN decisions d ON d.job_id = j.id
+               WHERE q.status IN ('pending', 'sent') OR d.decision IS NOT NULL ORDER BY j.id"""
+        ).fetchall()
+        sprint = conn.execute("SELECT value FROM settings WHERE key='sprint'").fetchone()
+    return {
+        "version": EXPORT_VERSION,
+        "exported_at": now_iso(),
+        "sprint": json.loads(sprint[0]) if sprint else None,
+        "vacancies": vacancies,
+        "found": [dict(row) for row in found],
+    }
 
 
 def _vacancy(conn: sqlite3.Connection, row: sqlite3.Row) -> dict:

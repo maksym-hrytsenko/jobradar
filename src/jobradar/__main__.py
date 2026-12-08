@@ -1,4 +1,4 @@
-"""Command line: jobradar run | simulate | check-sources | healthcheck | export-liked."""
+"""Command line: jobradar run | simulate | check-sources | healthcheck | export | sprint."""
 
 from __future__ import annotations
 
@@ -131,15 +131,35 @@ def cmd_healthcheck(_args) -> int:
     return 0 if age <= HEARTBEAT_MAX_AGE else 1
 
 
-def cmd_export_liked(_args) -> int:
-    """Print the vacancies marked "interested" as JSON. Opens the database read-only."""
-    from .export import export_liked
+def cmd_export(_args) -> int:
+    """Print found and liked vacancies as JSON. Opens the database read-only."""
+    from .export import export
 
     cfg = Config.from_env(require_telegram=False)
     if not cfg.db_path.exists():
         print(f"no database at {cfg.db_path}", file=sys.stderr)
         return 1
-    print(json.dumps(export_liked(cfg.db_path), ensure_ascii=False))
+    print(json.dumps(export(cfg.db_path), ensure_ascii=False))
+    return 0
+
+
+def cmd_sprint(_args) -> int:
+    """Read the sprint state as JSON from stdin and store it."""
+    from .sprint import set_sprint
+    from .storage import Database
+
+    cfg = Config.from_env(require_telegram=False)
+    if not cfg.db_path.exists():
+        print(f"no database at {cfg.db_path}", file=sys.stderr)
+        return 1
+    db = Database(cfg.db_path)
+    try:
+        print(json.dumps({"queued": set_sprint(db, json.load(sys.stdin))}))
+    except ValueError as exc:
+        print(f"bad sprint: {exc}", file=sys.stderr)
+        return 1
+    finally:
+        db.close()
     return 0
 
 
@@ -155,7 +175,8 @@ def main(argv: list[str] | None = None) -> int:
     chk.add_argument("only", nargs="*", help="source names (default: all enabled)")
     chk.set_defaults(func=cmd_check_sources)
     sub.add_parser("healthcheck", help="exit 0 when the bot is alive").set_defaults(func=cmd_healthcheck)
-    sub.add_parser("export-liked", help="print liked vacancies as JSON (read-only)").set_defaults(func=cmd_export_liked)
+    sub.add_parser("export", help="print found and liked vacancies as JSON (read-only)").set_defaults(func=cmd_export)
+    sub.add_parser("sprint", help="set the job-search sprint from JSON on stdin").set_defaults(func=cmd_sprint)
     args = parser.parse_args(argv)
     return args.func(args)
 

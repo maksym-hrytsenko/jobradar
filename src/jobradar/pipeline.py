@@ -12,6 +12,7 @@ from .models import RawJob
 from .normalize import normalize
 from .preferences import Preferences
 from .sources import Source, SourceContext
+from .sprint import with_sprint
 from .storage import Database
 
 log = logging.getLogger(__name__)
@@ -35,6 +36,7 @@ def save_prefs(db: Database, prefs: Preferences) -> None:
 
 
 def ingest(db: Database, raws: list[RawJob], prefs: Preferences) -> IngestResult:
+    prefs = with_sprint(db, prefs)
     result = IngestResult(fetched=len(raws))
     for raw in raws:
         if not raw.title or not raw.url:
@@ -54,6 +56,7 @@ def ingest(db: Database, raws: list[RawJob], prefs: Preferences) -> IngestResult
 
 def refilter_recent(db: Database, prefs: Preferences, days: int = 3) -> int:
     """After the owner changes filters: queue recent jobs that now match. Returns how many."""
+    prefs = with_sprint(db, prefs)
     since = (datetime.now(UTC) - timedelta(days=days)).isoformat(timespec="seconds")
     newly = []
     for job_id, _reason in db.skipped_since(since):
@@ -74,7 +77,7 @@ class Pipeline:
     def context(self, source: Source, prefs: Preferences) -> SourceContext:
         return SourceContext(
             http=self.http,
-            keywords=list(prefs.include),
+            keywords=list(with_sprint(self.db, prefs).include),
             known_ids=self.db.known_source_ids(source.name),
             secrets=self.secrets,
         )

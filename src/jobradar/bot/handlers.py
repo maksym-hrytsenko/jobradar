@@ -18,6 +18,7 @@ from ..preferences import VALID_LEVELS, Preferences, minutes, parse_time
 from ..sources import REGISTRY
 from ..sources.base import SourceContext
 from ..sources.simulator import simulated_jobs
+from ..sprint import get_sprint, on_hold
 from ..storage import Database
 from ..translate import DEEPL_TARGET, TranslationError, Translator
 from . import menu
@@ -403,6 +404,10 @@ class BotHandlers:
         lines = [t(lang, "status_head", jobs=self.db.count_jobs(), sent=counts.get("sent", 0),
                    pending=counts.get("pending", 0), skipped=counts.get("skipped", 0),
                    provider=self.translator.provider_name)]
+        if sprint := get_sprint(self.db):
+            words = ", ".join(sprint["include"] + [f"-{w}" for w in sprint["exclude"]])
+            key = "sprint_active" if sprint["active"] else "sprint_hold"
+            lines.insert(0, t(lang, key, name=escape(sprint["name"]), words=f" ({escape(words)})" if words else ""))
         runs = self.db.source_runs()
         for source in self.pipeline.sources:
             reason = self.pipeline.unavailable_reason(source)
@@ -432,7 +437,7 @@ class BotHandlers:
             result = await self.pipeline.run_due(force=True)
             await self.reply(t(lang, "checked", new=result.new, matched=result.matched))
             current = load_prefs(self.db)
-            if not current.paused:
+            if not current.paused and not on_hold(self.db):
                 if current.mode == "instant":
                     await self.notifier.deliver(current)
                 else:

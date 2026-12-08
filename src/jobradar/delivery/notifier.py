@@ -20,6 +20,7 @@ from ..bot.texts import t
 from ..filters import match
 from ..models import Job
 from ..preferences import Preferences, in_quiet_hours, minutes
+from ..sprint import on_hold, with_sprint
 from ..storage import Database
 from .formatter import format_job, job_keyboard
 from .telegram import TelegramClient
@@ -63,7 +64,7 @@ class Notifier:
         return None if self.db.get_setting(SLOT_KEY) == slot else slot
 
     async def tick(self, prefs: Preferences) -> int:
-        if prefs.paused:
+        if prefs.paused or on_hold(self.db):
             return 0
         now = self.local_now()
         quiet = in_quiet_hours(prefs, now.hour * 60 + now.minute)
@@ -80,6 +81,7 @@ class Notifier:
     def pending_jobs(self, prefs: Preferences) -> list[Job]:
         """Queued jobs that still pass the filters. Filters may have changed since queueing, or a
         duplicate listing added details (e.g. the level): check again right before sending."""
+        prefs = with_sprint(self.db, prefs)
         jobs = []
         for job in (self.db.get_job(i) for i in self.db.pending()):
             if job is None:
