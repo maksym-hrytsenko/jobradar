@@ -293,6 +293,9 @@ class Database:
             (job_id, decision, now_iso()),
         )
 
+    def clear_decision(self, job_id: int) -> None:
+        self.conn.execute("DELETE FROM decisions WHERE job_id=?", (job_id,))
+
     def get_decision(self, job_id: int) -> str | None:
         row = self.conn.execute("SELECT decision FROM decisions WHERE job_id=?", (job_id,)).fetchone()
         return row[0] if row else None

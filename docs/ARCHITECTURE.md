@@ -47,8 +47,9 @@ config/sources.toml
 | `bot/handlers.py`, `bot/texts.py` | команди, кнопки, тексти українською та англійською |
 | `export.py` | JSON зі знайденими й уподобаними вакансіями для застосунку (лише читання) |
 | `sprint.py` | спринт пошуку: надсилати чи накопичувати, слова спринту |
+| `decisions.py` | рішення «цікавить» / «ні», змінені в застосунку |
 | `translate.py` | переклад за кнопкою: DeepL або Claude, кеш, бюджет |
-| `app.py`, `__main__.py` | збирання всього разом; CLI `run`, `simulate`, `check-sources`, `healthcheck`, `export`, `sprint` |
+| `app.py`, `__main__.py` | збирання всього разом; CLI `run`, `simulate`, `check-sources`, `healthcheck`, `export`, `sprint`, `decide` |
 
 ## Ключові рішення
 

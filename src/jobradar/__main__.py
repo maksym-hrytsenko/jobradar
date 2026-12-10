@@ -163,6 +163,26 @@ def cmd_sprint(_args) -> int:
     return 0
 
 
+def cmd_decide(_args) -> int:
+    """Read decisions changed in the desktop app as JSON from stdin and store them."""
+    from .decisions import apply_decisions
+    from .storage import Database
+
+    cfg = Config.from_env(require_telegram=False)
+    if not cfg.db_path.exists():
+        print(f"no database at {cfg.db_path}", file=sys.stderr)
+        return 1
+    db = Database(cfg.db_path)
+    try:
+        print(json.dumps({"stored": apply_decisions(db, json.load(sys.stdin))}))
+    except ValueError as exc:
+        print(f"bad decisions: {exc}", file=sys.stderr)
+        return 1
+    finally:
+        db.close()
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="jobradar", description="Telegram bot with Czech job vacancies")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -177,6 +197,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("healthcheck", help="exit 0 when the bot is alive").set_defaults(func=cmd_healthcheck)
     sub.add_parser("export", help="print found and liked vacancies as JSON (read-only)").set_defaults(func=cmd_export)
     sub.add_parser("sprint", help="set the job-search sprint from JSON on stdin").set_defaults(func=cmd_sprint)
+    sub.add_parser("decide", help="store decisions changed in the desktop app (JSON on stdin)").set_defaults(func=cmd_decide)
     args = parser.parse_args(argv)
     return args.func(args)
 
