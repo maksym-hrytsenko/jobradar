@@ -17,12 +17,12 @@ chmod 600 .env
 bash deploy/deploy.sh             # venv, залежності, перевірка джерел, systemd, health check
 ```
 
-Оновлення до нової версії: `bash /home/bot/jobradar/deploy/deploy.sh` (або `deploy.sh v0.2.0` для тегу). Скрипт:
+Оновлення до нової версії: `bash /home/bot/jobradar/deploy/deploy.sh` (або `deploy.sh v0.2.0` для тегу; `deploy.sh --check-sources` перевіряє сайти примусово). Скрипт:
 
 1. робить бекап бази `data/jobradar.db` у `data/backups/` (зберігає 7 останніх);
 2. перемикає код на `origin/main` (або вказаний тег);
 3. встановлює залежності (з опцією `[ai]`, якщо в `.env` стоїть `TRANSLATOR=claude`);
-4. запускає `jobradar check-sources` — один прохід по джерелах із сервера, нічого не зберігає;
+4. запускає `jobradar check-sources` — один прохід по джерелах із сервера, нічого не зберігає. Лише якщо змінився код чи налаштування, від яких залежить отримання вакансій (`src/jobradar/sources`, `http.py`, `config/sources.toml`, `pyproject.toml`), під час першого встановлення або з `--check-sources`;
 5. копіює `deploy/jobradar.service` у systemd і перезапускає бота;
 6. через хвилину перевіряє `systemctl is-active` і `jobradar healthcheck`; якщо бот нездоровий, показує останні 30 рядків логу й завершується з помилкою.
 
