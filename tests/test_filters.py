@@ -134,3 +134,34 @@ def test_time_helpers():
     assert in_quiet_hours(prefs, 7 * 60)
     assert not in_quiet_hours(prefs, 12 * 60)
     assert not in_quiet_hours(Preferences(quiet_start="", quiet_end=""), 23 * 60)
+
+
+def test_required_years():
+    from jobradar.normalize.fields import required_years
+    assert required_years("We expect 2+ years of experience with Python.") == 2
+    assert required_years("Minimum 3 roky praxe ve vývoji.") == 3
+    assert required_years("Experience: at least two years in backend") == 2
+    assert required_years("We are 20 years on the market.") is None
+    assert required_years("You will lead the team within 2 years.") is None
+    assert required_years("No experience needed.") is None
+
+
+def test_experience_above_limit_is_filtered():
+    text = "Requirements: 3+ years of experience in Python and machine learning."
+    v = match(job("Junior ML Engineer", description=text), Preferences())
+    assert not v.ok and v.reason == "experience:3y"
+    one = job("Junior ML Engineer", description="1 year of experience with Python is a plus")
+    assert match(one, Preferences()).ok
+    # A negative limit turns the rule off.
+    assert match(job("Junior ML Engineer", description=text), Preferences(max_years=-1)).ok
+
+
+def test_medior_dropped_from_saved_profile():
+    assert "mid" not in Preferences().levels
+    old = Preferences().to_dict()
+    old["profile_version"] = 2
+    old["levels"] = ["intern", "junior", "mid", "unknown"]
+    prefs = Preferences.from_dict(old)
+    assert prefs.levels == ["intern", "junior", "unknown"] and prefs.max_years == 1
+    v = match(job("Medior ML Engineer"), prefs)
+    assert not v.ok

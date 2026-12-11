@@ -10,7 +10,8 @@
 | Роль у назві (`/roles`) | engineer, engineers, engineering, developer, developers, inženýr, inženýrka, inženýři, vývojář, vývojářka, vývojáři, programátor, programátorka, builder, intern, internship, trainee, stážista, stážistka, stáž |
 | Стек (`/stack`), потрібно 2 слова | llm, rag, langchain, langgraph, llamaindex, pytorch, tensorflow, hugging face, mlflow, kubeflow, sagemaker, vertex ai, azure ml, vector database, embeddings, openai, claude, gemini, ai agents, agentic, prompt engineering, fine-tuning, mcp, vllm, mlops, machine learning |
 | Виключення (`/exclude`) | senior, sr, lead, head of, principal, staff, architect, architekt, expert, director, manager, vice president, sales, obchodní, obchodník, account manager, marketing, recruiter, ai ok, php, laravel, security, cybersecurity, cyber, secops, devsecops, kyberbezpečnost, kybernetické, kybernetická, bezpečnost, bezpečnosti, bezpečnostní, computer vision, vision, perception, data engineer, data engineers, data engineering, datový inženýr, datová inženýrka, data analyst, data analytics, analyst, analytics, analytik, analytička, business intelligence, bi developer, databricks |
-| Рівні | intern, junior, mid, unknown |
+| Рівні | intern, junior, unknown |
+| Досвід (`max_years`) | до 1 року: вакансії, що вимагають 2+ років досвіду («2+ years of experience», «3 roky praxe»), не проходять (`experience:<N>y`) |
 | Міста | Praha (віддалені й без міста проходять завжди) |
 | Віддалено | так, разом з офісом (`any`) |
 | Мова вакансій | cs, en, unknown |
@@ -40,6 +41,7 @@
 
 1. **Виключення** шукаються лише в заголовку (в описах часто пишуть «senior colleagues»). Посади з даними (Data Engineer, Data Analytics, Analyst, BI) виключено з 5.12.2026: у них ШІ лише інструмент, а не суть роботи. Профіль, збережений раніше, отримує ці слова автоматично (`profile_version`); `/remove` прибирає будь-яке з них.
 2. **Рівень** вакансії має бути серед вибраних. `unknown` — рівень не вказано; прибирати його не радимо, бо так зникне більшість вакансій.
+   **Досвід.** Якщо в описі вимагають більше `max_years` років досвіду (за замовчуванням 1, тобто «2+ years of experience», «min. 3 roky praxe» не проходять), вакансія не проходить (`experience:<N>y`). Роки рахуються лише поруч зі словом про досвід, тож «20 years on the market» чи «within 2 years» не заважають. Medior (`mid`) прибрано з рівнів 11.12.2026: збережений раніше профіль утрачає його автоматично (`profile_version` 3); `/levels` повертає його. Вакансії в черзі на надсилання перевіряються ще раз перед надсиланням.
 3. **Віддалено:** `only` — лише віддалені, `exclude` — без віддалених, `any` — усі.
 4. **Міста.** Віддалені вакансії проходять незалежно від міста; вакансії з невідомим містом теж проходять (краще зайве повідомлення, ніж пропущена вакансія).
 5. **Мова вакансії** (`cs`, `en`, `unknown`).

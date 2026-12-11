@@ -47,10 +47,12 @@ DEFAULT_EXCLUDE = [
 
 # Words added to the default profile after it was first saved. A saved profile older than
 # PROFILE_VERSION gets them on load, so the owner does not have to /reset.
-PROFILE_VERSION = 2
+PROFILE_VERSION = 3
 PROFILE_UPGRADES: dict[int, dict[str, list[str]]] = {
     2: {"exclude": DEFAULT_EXCLUDE[DEFAULT_EXCLUDE.index("data engineer"):]},
 }
+# Levels taken out of a saved profile by an upgrade: medior is above the owner's level (owner, 2026-12-11).
+PROFILE_LEVEL_REMOVALS: dict[int, list[str]] = {3: ["mid"]}
 
 
 @dataclass
@@ -62,8 +64,11 @@ class Preferences:
     stack_min: int = 2
     search_description: bool = False  # include-keywords also match the description text
     levels: list[str] = field(
-        default_factory=lambda: [Level.INTERN, Level.JUNIOR, Level.MID, Level.UNKNOWN]
+        default_factory=lambda: [Level.INTERN, Level.JUNIOR, Level.UNKNOWN]
     )
+    # Vacancies asking for more years of experience than this do not pass ("2+ years", "3 roky praxe").
+    # A negative value turns the rule off.
+    max_years: int = 1
     cities: list[str] = field(default_factory=lambda: ["Praha"])  # empty = any city
     remote: str = "any"  # any | only | exclude
     vacancy_languages: list[str] = field(default_factory=lambda: ["cs", "en", "unknown"])
@@ -93,6 +98,8 @@ class Preferences:
             for name, words in PROFILE_UPGRADES.get(version, {}).items():
                 current: list[str] = getattr(prefs, name)
                 current.extend(w for w in words if w not in current)
+            removed = PROFILE_LEVEL_REMOVALS.get(version, [])
+            prefs.levels = [level for level in prefs.levels if str(level) not in removed]
         prefs.profile_version = max(prefs.profile_version, PROFILE_VERSION)
         prefs.levels = [str(x) for x in prefs.levels]
         return prefs

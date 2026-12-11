@@ -5,7 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from .models import Job, WorkMode
-from .normalize.fields import canonical_city
+from .models import Level
+from .normalize.fields import canonical_city, required_years
 from .normalize.text import contains_keyword, fold
 from .preferences import Preferences
 
@@ -33,6 +34,9 @@ def match(job: Job, prefs: Preferences) -> Verdict:
 
     if job.level.value not in prefs.levels:
         return Verdict(False, f"level:{job.level.value}", [])
+    too_much = experience_above(job.description, prefs.max_years)
+    if too_much is not None:
+        return Verdict(False, f"experience:{too_much}y", [])
 
     if prefs.remote == "only" and job.work_mode is not WorkMode.REMOTE:
         return Verdict(False, f"remote-only:{job.work_mode.value}", [])
@@ -73,6 +77,22 @@ def match(job: Job, prefs: Preferences) -> Verdict:
         # "Junior Marketing Specialist" matches "junior" but is not a tech job.
         return Verdict(False, "level-word-only", matched)
     return Verdict(False, "no-include-match", stack)
+
+
+def experience_above(description: str, max_years: int) -> int | None:
+    """The years the vacancy requires when they exceed `max_years` (a negative limit disables the rule)."""
+    if max_years < 0:
+        return None
+    years = required_years(description)
+    return years if years is not None and years > max_years else None
+
+
+def seniority(level: str, description: str, max_years: int) -> str | None:
+    """Why a vacancy is above the owner's level now: `level:<level>` or `experience:<n>y`; None when it is not."""
+    if level in (Level.MID.value, Level.SENIOR.value, Level.LEAD.value):
+        return f"level:{level}"
+    years = experience_above(description, max_years)
+    return f"experience:{years}y" if years is not None else None
 
 
 # Include-words that describe seniority, not a field. Alone they need at least one tech skill.

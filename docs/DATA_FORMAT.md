@@ -36,7 +36,7 @@
 | `source_runs` | `source` | останній запуск, останній успіх, помилка, скільки отримано й нових |
 | `ai_usage` | `(day, provider)` | символи (DeepL) або токени (Claude), вартість у USD, кількість викликів |
 
-Причини в `deliveries.reason`: `match`, `exclude:<слово>`, `level:<рівень>`, `city:<місто>`, `remote-only:<формат>`, `remote-excluded`, `language:<мова>`, `no-include-match`, `level-word-only` (збіг лише за словом рівня, без технічних навичок), `requeued`, `at-send:<причина>`.
+Причини в `deliveries.reason`: `match`, `exclude:<слово>`, `level:<рівень>`, `experience:<N>y` (вакансія вимагає більше років досвіду, ніж `max_years`), `city:<місто>`, `remote-only:<формат>`, `remote-excluded`, `language:<мова>`, `no-include-match`, `level-word-only` (збіг лише за словом рівня, без технічних навичок), `requeued`, `at-send:<причина>`.
 
 Схема змінюється лише новою міграцією в `storage/db.py: SCHEMA` (номер у `PRAGMA user_version`).
 
@@ -64,11 +64,11 @@ SELECT j.title, GROUP_CONCAT(l.source) FROM jobs j JOIN job_links l ON l.job_id 
   "salary": {"min": 50000, "max": 70000, "currency": "CZK", "period": "month"},
   "links": [{"source": "startupjobs", "url": "https://…"}]}],
  "found": [{"id": 17, "title": "…", "company": "…", "source": "startupjobs", "level": "junior", "language": "en",
-  "url": "https://…", "found_at": "…", "decision": "interested", "decided_at": "…"}]}
+  "url": "https://…", "found_at": "…", "decision": "interested", "decided_at": "…", "seniority": null}]}
 ```
 
 - `vacancies`: лише «цікавить», повні дані. `description` може бути порожнім.
-- `found`: усе, що пройшло фільтр; `decision`: `interested`, `not_interested` або `null`.
+- `found`: усе, що пройшло фільтр; `decision`: `interested`, `not_interested` або `null`. `seniority`: чому вакансія вища за рівень власника за поточними налаштуваннями: `level:mid`, `level:senior`, `level:lead` або `experience:<N>y` (вимагає більше ніж `max_years` років досвіду); `null`, якщо не вища. За цим полем Vidhuk переносить такі вакансії в «Не цікавить».
 - `sprint`: `null`, якщо спринт ніколи не задавали.
 - `version` зростає, коли поле зникає чи змінює зміст.
 

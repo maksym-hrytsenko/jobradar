@@ -1,7 +1,9 @@
 """Read-only JSON export for the owner's desktop app (over SSH or locally).
 
 `vacancies`: full data of those marked "interested". `found`: short rows for every vacancy that
-passed the filter, with the decision, for statistics. `sprint`: the state set by `jobradar sprint`.
+passed the filter, with the decision, for statistics, and `seniority`: why the vacancy is above the
+owner's level under the current settings (`level:mid`, `experience:3y`) or null. `sprint`: the state
+set by `jobradar sprint`.
 The format is described in docs/DATA_FORMAT.md; bump EXPORT_VERSION when a field changes its meaning.
 """
 
@@ -12,6 +14,8 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
+from .filters import seniority
+from .preferences import Preferences
 from .storage.db import now_iso
 
 EXPORT_VERSION = 2
@@ -28,18 +32,26 @@ def export(db_path: Path) -> dict:
         vacancies = [_vacancy(conn, row) for row in rows]
         found = conn.execute(
             """SELECT j.id, j.title, j.company, j.source, j.level, j.language, j.url,
-                      COALESCE(q.queued_at, j.first_seen) AS found_at, d.decision, d.decided_at
+                      COALESCE(q.queued_at, j.first_seen) AS found_at, d.decision, d.decided_at, j.description
                FROM jobs j LEFT JOIN deliveries q ON q.job_id = j.id LEFT JOIN decisions d ON d.job_id = j.id
                WHERE q.status IN ('pending', 'sent') OR d.decision IS NOT NULL ORDER BY j.id"""
         ).fetchall()
         sprint = conn.execute("SELECT value FROM settings WHERE key='sprint'").fetchone()
+        saved = conn.execute("SELECT value FROM settings WHERE key='preferences'").fetchone()
+    prefs = Preferences.from_dict(json.loads(saved[0])) if saved else Preferences()
     return {
         "version": EXPORT_VERSION,
         "exported_at": now_iso(),
         "sprint": json.loads(sprint[0]) if sprint else None,
         "vacancies": vacancies,
-        "found": [dict(row) for row in found],
+        "found": [_found(row, prefs) for row in found],
     }
+
+
+def _found(row: sqlite3.Row, prefs: Preferences) -> dict:
+    data = dict(row)
+    data["seniority"] = seniority(data["level"], data.pop("description"), prefs.max_years)
+    return data
 
 
 def _vacancy(conn: sqlite3.Connection, row: sqlite3.Row) -> dict:

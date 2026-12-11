@@ -35,6 +35,46 @@ def detect_level(title: str, description: str = "") -> Level:
     return Level.UNKNOWN
 
 
+# --- Required experience -------------------------------------------------------------------
+
+_NUMBER_WORDS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8,
+                 "jeden": 1, "jednoho": 1, "dva": 2, "dve": 2, "dvou": 2, "tri": 3, "trech": 3, "ctyri": 4,
+                 "ctyr": 4, "pet": 5}
+_NUMBER = r"(\d{1,2}|" + "|".join(_NUMBER_WORDS) + r")"
+# "2+ years", "2-3 years", "3 roky", "5 let"; the lower bound is what the employer requires.
+_YEARS = re.compile(
+    rf"(?<![\w.]){_NUMBER}\s*(?:\+|plus)?\s*(?:(?:-|–|to|az)\s*{_NUMBER}\s*\+?\s*)?"
+    r"(?:years?|yrs?|roky|roku|rok|let)\b"
+)
+_EXPERIENCE = re.compile(r"experience|\bexp\b|praxe|praxi|zkusenost|zkusenosti")
+# "up to 2 years", "do 2 let", "within 2 years", "2 years old": not a requirement.
+_NOT_REQUIRED = re.compile(r"(?:up to|within|do|az|after|po|in the next|behem)\s*$")
+
+
+def required_years(description: str) -> int | None:
+    """Years of experience the vacancy asks for (the largest lower bound), or None when it names none.
+
+    Counts only numbers next to an experience word: "2+ years of experience", "min. 3 roky praxe",
+    "alespon 2 roky zkusenosti", "experience: 3 years".
+    """
+    text = fold(description[:8000])
+    found: list[int] = []
+    for hit in _YEARS.finditer(text):
+        before, after = text[max(0, hit.start() - 50):hit.start()], text[hit.end():hit.end() + 60]
+        if _NOT_REQUIRED.search(before) or "old" in after[:5]:
+            continue
+        # The experience word belongs to the same phrase: no sentence break or comma in between.
+        later = _EXPERIENCE.search(after[:40])
+        earlier = [m for m in _EXPERIENCE.finditer(before[-35:])]
+        near = (later and not re.search(r"[.,;!?]", after[:later.start()])) or \
+            (earlier and not re.search(r"[.;!?]", before[-35:][earlier[-1].end():]))
+        word = hit.group(1)
+        years = int(word) if word.isdigit() else _NUMBER_WORDS[word]
+        if near and years <= 15:  # "20 years on the market" is about the company
+            found.append(years)
+    return max(found) if found else None
+
+
 # --- Work mode -------------------------------------------------------------------------------
 
 _REMOTE = ("remote", "fully remote", "100% remote", "remote first", "na dalku", "prace na dalku",
