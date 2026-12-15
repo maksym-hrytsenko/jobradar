@@ -1,8 +1,9 @@
-"""Jobs.cz search results (server-rendered HTML). DISABLED by default.
+"""Jobs.cz search results (server-rendered HTML). ON by the owner's decision.
 
 robots.txt allows /prace/, but the terms of use (Alma Career) could not be read and verified
-automatically, see docs/SOURCES.md. Enable only after reading the terms yourself. When enabled,
-it makes one search request per include-word, at most `max_queries` per run.
+automatically, see docs/SOURCES.md. Per search phrase it reads the first page for the whole country
+(remote jobs) and up to `pages` pages for `region`. A card has no text, so the pipeline opens the
+page of a new vacancy that may fit before the filter decides (`reads_descriptions`).
 """
 
 from __future__ import annotations
@@ -13,14 +14,23 @@ from urllib.parse import quote
 
 from ..models import RawJob, WorkMode
 from ..normalize.fields import parse_salary_text
+from ..normalize.text import html_to_text
 from .base import Source, SourceContext, register
 
-SEARCH_URL = "https://www.jobs.cz/prace/?q%5B%5D={query}"
+SEARCH_URL = "https://www.jobs.cz/prace/{region}?q%5B%5D={query}"
+PAGE_SIZE = 30
+INTERVAL = 8  # seconds between requests
+# Employer-branded pages draw the ad in the browser; what is left of them is only the frame.
+MIN_TEXT = 600
 
 _CARD = re.compile(r'<article\s[^>]*class="SearchResultCard"[^>]*>(.*?)</article>', re.S)
 _TITLE = re.compile(r'data-test-ad-title="([^"]*)"')
 _LINK = re.compile(r'data-jobad-id="(\d+)"[^>]*?href="([^"]+)"', re.S)
 _FOOTER = re.compile(r'class="SearchResultCard__footerItem"[^>]*>(.*?)</li>', re.S)
+_FRAME = re.compile(r"<(script|style|noscript|svg|head|header|footer|nav|form)\b.*?</\1>", re.S | re.I)
+# The site's own design: buttons come before these headings, the employer and legal text after.
+_START = re.compile(r"^(?:Úvodní představení|Pracovní nabídka|Introduction|Job offer)$", re.M)
+_END = re.compile(r"^(?:Zadavatel|Employer|© Alma Career\b.*)$", re.M)
 _TAG = re.compile(r'<span[^>]*class="Tag[^"]*"[^>]*>(.*?)</span>', re.S)
 
 
@@ -60,17 +70,37 @@ def parse_search(page: str) -> list[RawJob]:
     return out
 
 
+def parse_detail(page: str) -> str:
+    """The text of an ad page. Employers use their own page designs, so everything but the frame is kept."""
+    text = html_to_text(_FRAME.sub(" ", page))
+    if len(text) < MIN_TEXT:
+        return ""
+    start, end = _START.search(text), _END.search(text)
+    return text[start.start() if start else 0:end.start() if end else None].strip()
+
+
 @register
 class JobsCzSource(Source):
     name = "jobscz"
     title = "Jobs.cz"
     default_interval_min = 360
+    reads_descriptions = True
 
     async def fetch(self, ctx: SourceContext) -> list[RawJob]:
         queries = list(self.options.get("queries") or ctx.keywords)[: int(self.options.get("max_queries", 8))]
+        region, pages = str(self.options.get("region", "")).strip("/"), int(self.options.get("pages", 4))
+        searches = [("", 1)] + ([(region + "/", pages)] if region else [])
         seen: dict[str, RawJob] = {}
         for query in queries:
-            page = (await ctx.http.get(SEARCH_URL.format(query=quote(query)), interval=8)).text
-            for job in parse_search(page):
-                seen.setdefault(job.source_id, job)
+            for path, limit in searches:
+                for number in range(1, limit + 1):
+                    url = SEARCH_URL.format(region=path, query=quote(query)) + (f"&page={number}" if number > 1 else "")
+                    found = parse_search((await ctx.http.get(url, interval=INTERVAL)).text)
+                    for job in found:
+                        seen.setdefault(job.source_id, job)
+                    if len(found) < PAGE_SIZE:
+                        break
         return list(seen.values())
+
+    async def fetch_description(self, ctx: SourceContext, url: str) -> str:
+        return parse_detail((await ctx.http.get(url, interval=INTERVAL)).text)

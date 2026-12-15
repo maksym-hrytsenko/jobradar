@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 from .models import Job, WorkMode
 from .models import Level
-from .normalize.fields import canonical_city, required_years
+from .normalize.fields import canonical_city, detect_level, required_years
 from .normalize.text import contains_keyword, fold
 from .preferences import Preferences
 
@@ -32,8 +32,9 @@ def match(job: Job, prefs: Preferences) -> Verdict:
         if contains_keyword(title, word):
             return Verdict(False, f"exclude:{word}", [])
 
-    if job.level.value not in prefs.levels:
-        return Verdict(False, f"level:{job.level.value}", [])
+    level = detect_level(job.title, job.description, job.level)  # the description may have come after the first check
+    if level.value not in prefs.levels:
+        return Verdict(False, f"level:{level.value}", [])
     too_much = experience_above(job.description, prefs.max_years)
     if too_much is not None:
         return Verdict(False, f"experience:{too_much}y", [])
@@ -79,6 +80,12 @@ def match(job: Job, prefs: Preferences) -> Verdict:
     return Verdict(False, "no-include-match", stack)
 
 
+def may_fit(job: Job, prefs: Preferences) -> bool:
+    """Is the ad's page worth opening? Yes when the listing passes, or lacks only the stack words of the text."""
+    verdict = match(job, prefs)
+    return verdict.ok or (verdict.reason == "no-include-match" and bool(prefs.stack))
+
+
 def experience_above(description: str, max_years: int) -> int | None:
     """The years the vacancy requires when they exceed `max_years` (a negative limit disables the rule)."""
     if max_years < 0:
@@ -87,10 +94,13 @@ def experience_above(description: str, max_years: int) -> int | None:
     return years if years is not None and years > max_years else None
 
 
-def seniority(level: str, description: str, max_years: int) -> str | None:
-    """Why a vacancy is above the owner's level now: `level:<level>` or `experience:<n>y`; None when it is not."""
-    if level in (Level.MID.value, Level.SENIOR.value, Level.LEAD.value):
-        return f"level:{level}"
+def seniority(title: str, level: str, description: str, max_years: int) -> str | None:
+    """Why a vacancy is above the owner's level now: `level:<level>` or `experience:<n>y`; None when it is not.
+
+    The level is worked out again, so that vacancies stored under older rules are judged by the current ones."""
+    now = detect_level(title, description, Level(level))
+    if now in (Level.MID, Level.SENIOR, Level.LEAD):
+        return f"level:{now.value}"
     years = experience_above(description, max_years)
     return f"experience:{years}y" if years is not None else None
 

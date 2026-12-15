@@ -9,7 +9,7 @@
 | `city` | текст або `""` | `Praha` | одне з 13 міст за словником (`normalize/fields.py: CITIES`); Prague → Praha |
 | `location` | текст | `Praha – Karlín` | як у джерелі, для показу |
 | `work_mode` | `onsite` / `hybrid` / `remote` / `unknown` | `hybrid` | структуровані дані джерела, інакше слова в заголовку, локації й описі |
-| `level` | `intern` / `junior` / `mid` / `senior` / `lead` / `unknown` | `junior` | заголовок; опис — лише для intern і junior |
+| `level` | `intern` / `junior` / `mid` / `senior` / `lead` / `unknown` | `junior` | заголовок; далі рівень, прямо названий в описі («As a senior engineer, you…», «Career Level: Senior», «hledáme zkušeného…»); далі позначка сайту; слова intern і junior в описі |
 | `employment` | список: `full_time`, `part_time`, `contract`, `internship`, `temporary` | `["full_time"]` | schema.org `employmentType`, коди Úřad práce, слова (HPP, IČO, DPP…) |
 | `skills` | список, до 12 | `["Python", "PyTorch"]` | словник `normalize/skills.py` + навички від джерела |
 | `salary` | `{min, max, currency, period}` або немає | `{55000, 75000, "CZK", "month"}` | структуровані дані або текст «45 000 – 65 000 Kč / měsíc» |
@@ -68,7 +68,7 @@ SELECT j.title, GROUP_CONCAT(l.source) FROM jobs j JOIN job_links l ON l.job_id 
 ```
 
 - `vacancies`: лише «цікавить», повні дані. `description` може бути порожнім.
-- `found`: усе, що пройшло фільтр; `decision`: `interested`, `not_interested` або `null`. `seniority`: чому вакансія вища за рівень власника за поточними налаштуваннями: `level:mid`, `level:senior`, `level:lead` або `experience:<N>y` (вимагає більше ніж `max_years` років досвіду); `null`, якщо не вища. За цим полем Vidhuk переносить такі вакансії в «Не цікавить».
+- `found`: усе, що пройшло фільтр; `decision`: `interested`, `not_interested` або `null`. `seniority`: чому вакансія вища за рівень власника за поточними налаштуваннями: `level:mid`, `level:senior`, `level:lead` або `experience:<N>y` (вимагає більше ніж `max_years` років досвіду); рахується щоразу заново за чинними правилами, також для вакансій, збережених раніше; `null`, якщо не вища. За цим полем Vidhuk переносить такі вакансії в «Не цікавить».
 - `sprint`: `null`, якщо спринт ніколи не задавали.
 - `version` зростає, коли поле зникає чи змінює зміст.
 

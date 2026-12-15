@@ -144,6 +144,18 @@ def test_required_years():
     assert required_years("We are 20 years on the market.") is None
     assert required_years("You will lead the team within 2 years.") is None
     assert required_years("No experience needed.") is None
+    # A lower bound is a condition even without the word "experience".
+    assert required_years("Hledáme člověka se silným základem (10+ let).") == 10
+    assert required_years("Aspoň 4 roky na opravdových produkčních systémech.") == 4
+    assert required_years("Around 3+ years of professional software development") == 3
+    assert required_years("Máš několik let solidní zkušenosti s backendem.") == 3
+    assert required_years("Several years of hands-on experience with Kubernetes") == 3
+    # The company, the contract, an upper bound or a waiver is not a condition.
+    assert required_years("Jsme firma s 10+ let na trhu.") is None
+    assert required_years("Smlouva minimálně na 2 roky spolupráce.") is None
+    assert required_years("Máte maximálně 3 roky pracovních zkušeností.") is None
+    assert required_years("Nemusíš mít 5 let praxe, důležitější je chuť.") is None
+    assert required_years("S klienty pracujeme už několik let a máme zkušenosti.") is None
 
 
 def test_experience_above_limit_is_filtered():
@@ -165,3 +177,18 @@ def test_medior_dropped_from_saved_profile():
     assert prefs.levels == ["intern", "junior", "unknown"] and prefs.max_years == 1
     v = match(job("Medior ML Engineer"), prefs)
     assert not v.ok
+
+
+def test_level_stated_only_in_the_text_is_filtered():
+    v = match(job("AI Engineer", description="As a Senior AI Engineer, you will own the platform."), Preferences())
+    assert not v.ok and v.reason == "level:senior"
+    assert match(job("AI Engineer", description="You will learn from senior engineers."), Preferences()).ok
+
+
+def test_may_fit_opens_pages_only_for_possible_matches():
+    from jobradar.filters import may_fit
+    prefs = Preferences()
+    assert may_fit(job("AI Engineer"), prefs)
+    assert may_fit(job("Python Developer"), prefs)  # the text may name the AI stack
+    assert not may_fit(job("Senior AI Engineer"), prefs)
+    assert not may_fit(job("Accountant"), prefs)

@@ -11,7 +11,7 @@ from __future__ import annotations
 import logging
 import re
 
-from ..models import RawJob
+from ..models import Level, RawJob
 from ..normalize.text import contains_keyword, fold
 from .base import Source, SourceContext, register
 from .jsonld import find_job_postings, posting_to_raw
@@ -20,6 +20,9 @@ log = logging.getLogger(__name__)
 
 SITEMAP_URL = "https://www.startupjobs.cz/sitemap/offers.xml"
 _LOC = re.compile(r"<loc>\s*(https://www\.startupjobs\.cz/nabidka/(\d+)/([^<\s]+))\s*</loc>")
+
+_LEVEL_LABEL = re.compile(r'href="/nabidky\?seniorita=(\w+)"')
+_LEVELS = [("junior", Level.JUNIOR), ("medior", Level.MID), ("senior", Level.SENIOR)]
 
 
 def parse_sitemap(xml: str) -> list[tuple[str, str, str]]:
@@ -34,11 +37,20 @@ def slug_matches(slug: str, keywords: list[str]) -> bool:
     return any(contains_keyword(text, kw) for kw in keywords)
 
 
+def page_level(html: str) -> Level | None:
+    """The level from the offer's own labels: "Juniorní / Mediorní / Seniorní pozice"; the lowest one counts."""
+    labels = set(_LEVEL_LABEL.findall(html))
+    return next((level for label, level in _LEVELS if label in labels), None)
+
+
 def parse_offer(html: str, url: str, offer_id: str) -> RawJob | None:
     postings = find_job_postings(html)
     if not postings:
         return None
-    return posting_to_raw(postings[0], source="startupjobs", source_id=offer_id, url=url)
+    raw = posting_to_raw(postings[0], source="startupjobs", source_id=offer_id, url=url)
+    if raw:
+        raw.level = page_level(html)
+    return raw
 
 
 @register

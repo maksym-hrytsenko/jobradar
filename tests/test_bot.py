@@ -248,3 +248,27 @@ def test_new_vacancies_button_and_show(db, tg):
 
     run(press_show_all())
     assert db.pending() == [] and "ML Engineer" in tg.sent[-1]["text"]
+
+
+def test_stats_count_vacancies_per_site(db, tg):
+    bot = make_bot(db, tg)
+    raws = [
+        RawJob(source="startupjobs", source_id="1", url="u1", title="Junior AI Engineer", company="A", location="Praha"),
+        RawJob(source="startupjobs", source_id="2", url="u2", title="AI Engineer", company="B", location="Praha",
+               description="As a senior engineer you will lead."),
+        RawJob(source="jooble", source_id="3", url="u3", title="ML Engineer", company="C", location="Praha"),
+    ]
+    ingest(db, raws, Preferences())
+    first = db.pending()[0]
+    db.mark_sent(first, 1)
+    db.set_decision(first, "interested")
+    run(bot.handle_update(msg("/stats")))
+    text = tg.sent[-1]["text"]
+    assert "30" in text
+    assert "<b>StartupJobs.cz</b>: надіслано 1, у черзі 0\nзібрано 2, відсіяно за рівнем чи досвідом 1\n⭐ цікавить 1" in text
+    assert "<b>Jooble API</b>: надіслано 0, у черзі 1\nзібрано 1" in text
+    assert "<b>Разом</b>: надіслано 1, у черзі 1\nзібрано 3" in text
+    run(bot.handle_update(msg("📈 Сайти")))
+    assert "Звідки вакансії" in tg.sent[-1]["text"]
+    run(bot.handle_update(msg("/stats soon")))
+    assert "/stats 7" in tg.sent[-1]["text"]

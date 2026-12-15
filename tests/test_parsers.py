@@ -40,6 +40,14 @@ def test_startupjobs_offer_jsonld():
     assert raw.posted_at.year == 2026
 
 
+def test_startupjobs_level_labels():
+    label = '<a href="/nabidky?seniorita={}" class="label-sm">x</a>'.format
+    assert startupjobs.page_level(label("medior") + label("senior")) is Level.MID
+    assert startupjobs.page_level(label("senior")) is Level.SENIOR
+    assert startupjobs.page_level(label("senior") + label("junior")) is Level.JUNIOR
+    assert startupjobs.page_level("<p>no labels</p>") is None
+
+
 def test_jsonld_ignores_broken_scripts():
     html = '<script type="application/ld+json">{broken</script>'
     assert find_job_postings(html) == []
@@ -196,3 +204,68 @@ def test_linkedin_fetch_skips_robots_and_details_only_new():
     assert [p for p in requested if "jobPosting" in p] == ["/jobs-guest/jobs/api/jobPosting/4000000001"]
     assert asyncio.run(source.fetch_description(
         ctx, "https://cz.linkedin.com/jobs/view/junior-mlops-engineer-at-x-4000000001?position=1")).startswith("<p>")
+
+
+def _client(handler):
+    return PoliteClient(httpx.AsyncClient(transport=httpx.MockTransport(handler)), "jobradar-test", min_interval=0)
+
+
+def test_jobscz_reads_the_region_to_the_last_page(monkeypatch):
+    monkeypatch.setattr(jobscz, "INTERVAL", 0)
+    monkeypatch.setattr(jobscz, "PAGE_SIZE", 1)
+    card = (FIX / "jobscz_search.html").read_text()
+    requested = []
+
+    def handler(request):
+        if request.url.path == "/robots.txt":
+            return httpx.Response(404)
+        page = int(request.url.params.get("page", 1))
+        requested.append((request.url.path, page))
+        return httpx.Response(200, text=card.replace("2000000001", f"200000000{page}") if page <= 2 else "")
+
+    source = jobscz.JobsCzSource({"queries": ["LLM"], "region": "praha", "pages": 5})
+    jobs = asyncio.run(source.fetch(SourceContext(http=_client(handler))))
+    assert requested == [("/prace/", 1), ("/prace/praha/", 1), ("/prace/praha/", 2), ("/prace/praha/", 3)]
+    assert [j.source_id for j in jobs] == ["2000000001", "2000000002"]
+
+
+def test_jobscz_detail_keeps_the_text_and_drops_empty_frames():
+    page = "<head><title>x</title></head><header>Menu</header><main><p>" + "Budete stavět agenty. " * 40 + "</p></main>"
+    text = jobscz.parse_detail(page)
+    assert text.startswith("Budete stavět agenty.") and "Menu" not in text
+    assert jobscz.parse_detail("<main><p>Odpovědět</p></main>") == ""
+    site = "<div>Odpovědět</div><h2>Pracovní nabídka</h2><p>" + "Budete stavět agenty. " * 40 + "</p><h2>Zadavatel</h2><p>Firma</p>"
+    text = jobscz.parse_detail(site)
+    assert text.startswith("Pracovní nabídka") and "Odpovědět" not in text and "Firma" not in text
+
+
+def test_jobstack_reads_every_page():
+    listing = (FIX / "jobstack_listing.html").read_text()
+
+    def handler(request):
+        if request.url.path == "/robots.txt":
+            return httpx.Response(404)
+        page = int(request.url.params.get("page", 1))
+        return httpx.Response(200, text=listing if page == 1 else listing.replace("7aa11bb22cc33", "7aa11bb22cc55") if page == 2 else "")
+
+    http = _client(handler)
+    get = http.get
+    http.get = lambda url, interval=0: get(url, interval=0)
+    jobs = asyncio.run(jobstack.JobstackSource().fetch(SourceContext(http=http)))
+    assert len(jobs) == 3
+
+
+def test_jooble_asks_for_recent_ads_page_by_page(monkeypatch):
+    monkeypatch.setattr(jooble, "PAGE_SIZE", 1)
+    bodies = []
+
+    def handler(request):
+        body = json.loads(request.content)
+        bodies.append(body)
+        jobs = [{"id": body["page"], "title": "AI Engineer", "link": "https://x"}] if body["page"] < 3 else []
+        return httpx.Response(200, json={"totalCount": 2, "jobs": jobs})
+
+    source = jooble.JoobleSource({"queries": ["LLM"], "pages": 3, "posted_within_days": 3})
+    jobs = asyncio.run(source.fetch(SourceContext(http=_client(handler), secrets={"jooble": "k"})))
+    assert [j.source_id for j in jobs] == ["1", "2"] and [b["page"] for b in bodies] == [1, 2, 3]
+    assert all(len(b["datecreatedfrom"]) == 10 for b in bodies)

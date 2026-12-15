@@ -32,7 +32,8 @@ TEXTS: dict[str, dict[str, str]] = {
             "/pause, /resume — призупинити чи відновити надсилання\n\n"
             "<b>Інше</b>\n"
             "/settings — усі налаштування\n"
-            "/status — джерела й статистика\n"
+            "/status — джерела: останній запуск і помилки\n"
+            "/stats 30 — скільки вакансій дав кожен сайт за 30 днів; /stats all — за весь час\n"
             "/now — перевірити джерела зараз\n"
             "/send — показати нові вакансії зараз\n"
             "/menu — меню внизу екрана\n"
@@ -141,6 +142,14 @@ TEXTS: dict[str, dict[str, str]] = {
         "sprint_active": "🏃 Спринт: {name}{words}",
         "sprint_hold": "⏸ Спринт «{name}» завершено: вакансії накопичуються в черзі. /send — показати зараз.",
         "status_never": "ще не запускалося",
+        "stats_head": "<b>Звідки вакансії</b> ({period})",
+        "stats_line": "<b>{title}</b>: надіслано {sent}, у черзі {pending}\nзібрано {collected}, "
+                      "відсіяно за рівнем чи досвідом {above_level}\n⭐ цікавить {interested}, ✖️ не цікавить {not_interested}",
+        "stats_total": "Разом",
+        "stats_days": "за {days} дн.",
+        "stats_all": "за весь час",
+        "stats_empty": "Вакансій {period} немає.",
+        "stats_usage": "Приклад: /stats 7, /stats 30 або /stats all",
         "status_disabled": "⚪️ {title}: вимкнено ({reason})",
         "btn_translate": "🌐 Переклад",
         "btn_like": "👍 Цікавить",
@@ -224,7 +233,8 @@ TEXTS: dict[str, dict[str, str]] = {
             "/pause, /resume — pause or resume sending\n\n"
             "<b>Other</b>\n"
             "/settings — all settings\n"
-            "/status — sources and statistics\n"
+            "/status — sources: last run and errors\n"
+            "/stats 30 — vacancies from each site in 30 days; /stats all — all time\n"
             "/now — check sources now\n"
             "/send — show new vacancies now\n"
             "/menu — the bottom menu\n"
@@ -332,6 +342,14 @@ TEXTS: dict[str, dict[str, str]] = {
         "sprint_active": "🏃 Sprint: {name}{words}",
         "sprint_hold": "⏸ Sprint “{name}” is over: vacancies wait in the queue. /send shows them now.",
         "status_never": "not run yet",
+        "stats_head": "<b>Vacancies by site</b> ({period})",
+        "stats_line": "<b>{title}</b>: sent {sent}, queued {pending}\ncollected {collected}, "
+                      "dropped for level or experience {above_level}\n⭐ interested {interested}, ✖️ not interested {not_interested}",
+        "stats_total": "Total",
+        "stats_days": "{days} days",
+        "stats_all": "all time",
+        "stats_empty": "No vacancies ({period}).",
+        "stats_usage": "Example: /stats 7, /stats 30 or /stats all",
         "status_disabled": "⚪️ {title}: disabled ({reason})",
         "btn_translate": "🌐 Translate",
         "btn_like": "👍 Interested",
@@ -404,7 +422,8 @@ COMMANDS = {
         ("digest", "Коли писати про нові вакансії"),
         ("quiet", "Тихі години"),
         ("format", "Формат повідомлень"),
-        ("status", "Джерела й статистика"),
+        ("status", "Джерела: останній запуск"),
+        ("stats", "Скільки вакансій дав кожен сайт"),
         ("now", "Перевірити джерела зараз"),
         ("send", "Нові вакансії зараз"),
         ("liked", "Вакансії «цікавить»"),
@@ -427,7 +446,8 @@ COMMANDS = {
         ("digest", "When to report new vacancies"),
         ("quiet", "Quiet hours"),
         ("format", "Message format"),
-        ("status", "Sources and statistics"),
+        ("status", "Sources: last run"),
+        ("stats", "Vacancies from each site"),
         ("now", "Check sources now"),
         ("send", "New vacancies now"),
         ("liked", "Interesting vacancies"),

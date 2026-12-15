@@ -28,6 +28,9 @@ class Source(ABC):
     name: ClassVar[str]
     title: ClassVar[str]  # human-readable, shown in /status
     default_interval_min: ClassVar[int] = 180
+    # True: the listing has no text, so the pipeline calls `fetch_description` for new vacancies that
+    # may fit before the filter decides (at most `max_details` per run).
+    reads_descriptions: ClassVar[bool] = False
 
     def __init__(self, options: dict | None = None):
         self.options = options or {}
@@ -45,7 +48,7 @@ class Source(ABC):
         """Return current listings. Raise http.Blocked / http.FetchError on failure."""
 
     async def fetch_description(self, ctx: SourceContext, url: str) -> str:
-        """Full description for a stored job that has none (used only on 'Translate'). Optional."""
+        """Full description for a stored job that has none (on 'Translate', and see `reads_descriptions`). Optional."""
         return ""
 
 

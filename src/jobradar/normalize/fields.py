@@ -14,18 +14,63 @@ _LEVEL_WORDS: list[tuple[Level, tuple[str, ...]]] = [
                     "praktikant", "praktikantka", "student", "studentka", "werkstudent")),
     (Level.JUNIOR, ("junior", "jr", "juniorni", "absolvent", "absolventka", "graduate", "entry level",
                     "zacatecnik", "zacatecnice", "bez praxe")),
-    (Level.SENIOR, ("senior", "sr", "seniorni", "expert", "zkuseny", "zkusena")),
+    (Level.SENIOR, ("senior", "sr", "seniorni", "expert", "experienced", "zkuseny", "zkusena")),
     (Level.LEAD, ("lead", "head of", "principal", "staff engineer", "architect", "architekt", "vedouci",
-                  "director", "engineering manager", "cto", "tech lead", "team lead")),
+                  "director", "engineering manager", "cto", "tech lead", "team lead", "supervisor")),
     (Level.MID, ("medior", "mid", "mid-level", "regular", "intermediate")),
 ]
 
 
-def detect_level(title: str, description: str = "") -> Level:
-    """Title decides; the description only when the title says nothing."""
-    folded_title = fold(title)
+_ROLE = r"(?:engineer|developer|scientist|analyst|programmer|sre|inzenyr\w*|vyvojar\w*|programator\w*)"
+# "Software Engineer III", "Developer 2": the company's own grades. I is a starting grade, II is a medior.
+_GRADE = re.compile(rf"\b{_ROLE}\s+(ii|iii|iv)\b")
+_ABOVE = r"(?P<word>senior\w*|medior\w*|mid[- ]level|experienced|seasoned|zkusen(?:eho|ou|y|a|ejsiho))"
+# Phrases in the description that name the level of this very job. A plain "senior" is not enough:
+# "you will learn from senior colleagues" is written for a junior.
+_LEVEL_PHRASES = [
+    re.compile(r"\b(?:career|seniority|experience|job) level\s*[:\-–]?\s*(?P<word>senior|medior|mid[- ]level|lead|principal|expert)"),
+    re.compile(r"\bas an? (?P<word>senior|lead|principal|staff|medior|mid[- ]level) "
+               r"(?:[\w./&+-]+ ){0,5}?" + _ROLE + r"\b"),
+    re.compile(r"\b(?:looking for|seeking|hiring|searching for|are you)\s+(?:an?|our|another)\s+(?:(?:new|highly|very|talented|skilled)\s+)*" + _ABOVE),
+    re.compile(r"\b(?:hledame|prijmeme|shanime)\s+(?:(?:noveho|novou|dalsiho|dalsi|nekoho|silneho|do (?:naseho )?tymu)\s+)*" + _ABOVE),
+    # Aggregators start the snippet with the job itself: "Seniorni inzenyr v malem AI tymu bude stavet…".
+    re.compile(r"^\W*(?P<word>seniorni|senior|mediorni|medior|zkuseny|experienced) (?:[\w./&+-]+ ){0,3}?" + _ROLE + r"\b"),
+    re.compile(r"\b(?P<word>seniorni) (?:znalost|uroven|zkusenost)\w*"),
+]
+# "looking for an experienced or junior developer", "zkuseneho i zacinajiciho".
+_JUNIOR = r"(?:junior|zacinajici|absolvent|graduate|entry[- ]level|trainee)"
+_ALSO_JUNIOR = re.compile(rf"(?:\b(?:or|and|nebo|i|a|ci)\b|/|,)\s*(?:an?\s+)?{_JUNIOR}|{_JUNIOR}\w*\s*(?:/|,|\b(?:or|and|nebo|i|a|ci)\b)")
+
+
+def title_level(title: str) -> Level:
+    folded = fold(title)
     for level, words in _LEVEL_WORDS:
-        if any(contains_keyword(folded_title, w) for w in words):
+        if any(contains_keyword(folded, w) for w in words):
+            return level
+    if grade := _GRADE.search(folded):
+        return Level.MID if grade.group(1) == "ii" else Level.SENIOR
+    return Level.UNKNOWN
+
+
+def stated_level(description: str) -> Level:
+    """The level above junior that the description gives to this job in so many words, or UNKNOWN."""
+    text = " ".join(fold(description[:8000]).split())
+    for pattern in _LEVEL_PHRASES:
+        for hit in pattern.finditer(text):
+            if _ALSO_JUNIOR.search(text[max(0, hit.start() - 20):hit.end() + 50]):
+                continue
+            word = hit.group("word")
+            if word.startswith(("medior", "mid")):
+                return Level.MID
+            return Level.LEAD if word in ("lead", "principal", "staff") else Level.SENIOR
+    return Level.UNKNOWN
+
+
+def detect_level(title: str, description: str = "", hint: Level | None = None) -> Level:
+    """The title decides; then a level the description states for this job; then the site's own label
+    (`hint`: LinkedIn marks many senior jobs "Entry level"); then junior words in the description."""
+    for level in (title_level(title), stated_level(description), hint):
+        if level and level is not Level.UNKNOWN:
             return level
     folded_desc = fold(description[:3000])
     for level in (Level.INTERN, Level.JUNIOR):
@@ -48,30 +93,49 @@ _YEARS = re.compile(
 )
 _EXPERIENCE = re.compile(r"experience|\bexp\b|praxe|praxi|zkusenost|zkusenosti")
 # "up to 2 years", "do 2 let", "within 2 years", "2 years old": not a requirement.
-_NOT_REQUIRED = re.compile(r"(?:up to|within|do|az|after|po|in the next|behem)\s*$")
+_NOT_REQUIRED = re.compile(r"(?:up to|within|do|az|after|po|in the next|behem|max\.?|maximalne|maximum|nejvyse|at most)\s*$")
+# "nemusis mit roky praxe", "you don't need 5 years": the employer says it is not a condition.
+_WAIVED = re.compile(r"\b(?:nemusi\w*|necekame|nevyzadujeme|neni (?:nutn|podmink)\w*|not (?:required|necessary|expect\w*)|(?:do not|don't|no) need)\b[^.;!?]*$")
+# "at least 4 years", "aspon 4 roky": a condition even without the word "experience" nearby.
+_AT_LEAST = re.compile(r"(?:at least|minimum(?: of)?|min\.?|minimalne|alespon|aspon)\s*$")
+# "10+ years on the market", "min. 2 years contract", "we have built software for 10+ years": not about the applicant.
+_NOT_APPLICANT_AFTER = re.compile(r"\b(?:trhu|market|business|histor\w*|tradic\w*|spoluprac\w*|contract|kontrakt\w*|smlouv\w*|studi\w*|old)\b")
+_NOT_APPLICANT_BEFORE = re.compile(r"\b(?:we|us|our|we've|jsme|nas|nase|firma|company|mame|pusobi\w*|vyvijime|already|uz|over|pres)\b")
+# "nekolik let praxe", "several years of experience", "viceleta praxe": no number, but clearly more than two.
+_SEVERAL = re.compile(
+    r"(?:\b(?:nekolik|mnoho|rada|radu) let\b|\bseveral years\b|\bmany years\b|\bmultiple years\b)[^.,;!?]{0,40}?"
+    r"(?:praxe|praxi|zkusenost|experience)|\b(?:nekolikalet|vicelet|dlouholet|mnohalet)\w* (?:[\w-]+ )?(?:praxe|praxi|zkusenost)"
+)
+SEVERAL_YEARS = 3
 
 
 def required_years(description: str) -> int | None:
     """Years of experience the vacancy asks for (the largest lower bound), or None when it names none.
 
-    Counts only numbers next to an experience word: "2+ years of experience", "min. 3 roky praxe",
-    "alespon 2 roky zkusenosti", "experience: 3 years".
+    Counts numbers next to an experience word ("2+ years of experience", "min. 3 roky praxe"), lower
+    bounds without one ("10+ let", "aspon 4 roky na produkcnich systemech") and "several years of experience".
     """
-    text = fold(description[:8000])
+    text = " ".join(fold(description[:8000]).split())
     found: list[int] = []
     for hit in _YEARS.finditer(text):
         before, after = text[max(0, hit.start() - 50):hit.start()], text[hit.end():hit.end() + 60]
-        if _NOT_REQUIRED.search(before) or "old" in after[:5]:
+        if _NOT_REQUIRED.search(before) or _WAIVED.search(before) or "old" in after[:5]:
             continue
         # The experience word belongs to the same phrase: no sentence break or comma in between.
         later = _EXPERIENCE.search(after[:40])
         earlier = [m for m in _EXPERIENCE.finditer(before[-35:])]
         near = (later and not re.search(r"[.,;!?]", after[:later.start()])) or \
             (earlier and not re.search(r"[.;!?]", before[-35:][earlier[-1].end():]))
+        lower_bound = ("+" in hit.group(0) or _AT_LEAST.search(before)) and \
+            not _NOT_APPLICANT_AFTER.search(after[:40]) and not _NOT_APPLICANT_BEFORE.search(before[-35:])
         word = hit.group(1)
         years = int(word) if word.isdigit() else _NUMBER_WORDS[word]
-        if near and years <= 15:  # "20 years on the market" is about the company
+        if (near or lower_bound) and years <= 15:  # "20 years on the market" is about the company
             found.append(years)
+    for hit in _SEVERAL.finditer(text):
+        before = text[max(0, hit.start() - 50):hit.start()]
+        if not _WAIVED.search(before) and not _NOT_APPLICANT_BEFORE.search(before[-20:]):
+            found.append(SEVERAL_YEARS)
     return max(found) if found else None
 
 

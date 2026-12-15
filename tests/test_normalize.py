@@ -28,6 +28,10 @@ from jobradar.normalize.text import contains_keyword, fold, html_to_text
         ("Medior Python vývojář", Level.MID),
         ("MLOps Engineer", Level.UNKNOWN),
         ("Absolvent IT", Level.JUNIOR),
+        ("Software Engineer III", Level.SENIOR),
+        ("Systems Analyst II", Level.MID),
+        ("Supervisor, Data Science", Level.LEAD),
+        ("Developer v Praze", Level.UNKNOWN),
     ],
 )
 def test_level_from_title(title, expected):
@@ -37,6 +41,37 @@ def test_level_from_title(title, expected):
 def test_level_from_description_only_intern_or_junior():
     assert detect_level("Data Engineer", "Pozice vhodná i pro absolventy a juniory, junior level") is Level.JUNIOR
     assert detect_level("Data Engineer", "You will work with senior colleagues") is Level.UNKNOWN
+
+
+@pytest.mark.parametrize(
+    "description, expected",
+    [
+        ("As a Senior Platform Engineer, you will own the roadmap.", Level.SENIOR),
+        ("Career Level: Senior · Location: Praha", Level.SENIOR),
+        ("Are you an experienced back-end engineer who likes shipping?", Level.SENIOR),
+        ("Do našeho týmu hledáme zkušeného vývojáře.", Level.SENIOR),
+        ("Hledáme mediorního programátora.", Level.MID),
+        ("...Seniorní inženýr v malém týmu bude stavět platformu.", Level.SENIOR),
+        ("Seniorní znalost Pythonu je nutná.", Level.SENIOR),
+        ("As a senior engineer you will mentor junior colleagues and guide less experienced people.", Level.SENIOR),
+        # Seniors around the job say nothing about the job itself.
+        ("You will work under guidance from senior engineers.", Level.UNKNOWN),
+        ("Budeš pracovat se seniorním vývojářem, který tě povede.", Level.UNKNOWN),
+        ("Není nutné být AI senior ani klasický developer.", Level.UNKNOWN),
+        ("We are looking for an experienced or junior engineer.", Level.JUNIOR),
+        ("Hledáme zkušené i začínající vývojáře.", Level.UNKNOWN),
+    ],
+)
+def test_level_stated_in_description(description, expected):
+    assert detect_level("AI Engineer", description) is expected
+
+
+def test_level_order_title_then_text_then_site_label():
+    text = "As a senior engineer you will own the platform."
+    assert detect_level("Junior AI Engineer", text) is Level.JUNIOR
+    assert detect_level("AI Engineer", text, Level.JUNIOR) is Level.SENIOR  # LinkedIn: "Entry level" on a senior job
+    assert detect_level("Medior AI Engineer", "", Level.JUNIOR) is Level.MID
+    assert detect_level("AI Engineer", "Great team", Level.JUNIOR) is Level.JUNIOR
 
 
 def test_work_mode():

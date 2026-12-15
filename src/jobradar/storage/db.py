@@ -345,6 +345,22 @@ class Database:
     def source_runs(self) -> dict[str, sqlite3.Row]:
         return {r["source"]: r for r in self.conn.execute("SELECT * FROM source_runs")}
 
+    def source_stats(self, since_iso: str = "") -> list[sqlite3.Row]:
+        """Per site, for vacancies first seen since then: collected, passed the filter (sent or queued),
+        dropped for the level or experience, and the owner's decisions. A vacancy found on several
+        sites counts for the first one."""
+        return self.conn.execute(
+            """SELECT j.source, COUNT(*) AS collected,
+                      SUM(q.status = 'sent') AS sent,
+                      SUM(q.status = 'pending') AS pending,
+                      SUM(q.status = 'skipped' AND (q.reason LIKE '%level:%' OR q.reason LIKE '%experience:%')) AS above_level,
+                      SUM(d.decision = 'interested') AS interested,
+                      SUM(d.decision = 'not_interested') AS not_interested
+               FROM jobs j LEFT JOIN deliveries q ON q.job_id = j.id LEFT JOIN decisions d ON d.job_id = j.id
+               WHERE j.first_seen >= ? GROUP BY j.source ORDER BY sent DESC, collected DESC""",
+            (since_iso,),
+        ).fetchall()
+
     # --- AI / translation budget ---------------------------------------------------------------
 
     def add_usage(self, provider: str, units: int, cost_usd: float) -> None:

@@ -5,7 +5,7 @@ from __future__ import annotations
 import html
 
 from ..dedup import dedup_key
-from ..models import Job, Level, RawJob
+from ..models import Job, RawJob
 from .fields import (
     detect_city,
     detect_employment,
@@ -25,7 +25,6 @@ def normalize(raw: RawJob) -> Job:
     description = html_to_text(raw.description)[:MAX_DESCRIPTION]
     company = " ".join(raw.company.split())
     location = " ".join(raw.location.split())
-    level = raw.level if raw.level and raw.level is not Level.UNKNOWN else detect_level(title, description)
     salary = raw.salary if raw.salary and not raw.salary.is_empty() else None
     return Job(
         source=raw.source,
@@ -36,7 +35,7 @@ def normalize(raw: RawJob) -> Job:
         city=detect_city(location),
         location=location,
         work_mode=detect_work_mode(location, title, description, raw.work_mode),
-        level=level,
+        level=detect_level(title, description, raw.level),
         employment=detect_employment(title, description, raw.employment),
         skills=extract_skills(title, description, raw.skills),
         salary=salary,

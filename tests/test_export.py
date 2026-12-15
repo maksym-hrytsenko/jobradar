@@ -46,11 +46,11 @@ def test_export_command_prints_json(tmp_path, monkeypatch, capsys):
 
 def test_found_rows_say_why_a_vacancy_is_above_the_level():
     from jobradar.filters import seniority
-    assert seniority("mid", "", 1) == "level:mid"
-    assert seniority("senior", "", 1) == "level:senior"
-    assert seniority("junior", "Requirements: 2 years of experience with Python", 1) == "experience:2y"
-    assert seniority("junior", "Requirements: 2 years of experience with Python", 2) is None
-    assert seniority("unknown", "Great team", 1) is None
+    assert seniority("AI Engineer", "mid", "", 1) == "level:mid"
+    assert seniority("AI Engineer", "senior", "", 1) == "level:senior"
+    assert seniority("AI Engineer", "junior", "Requirements: 2 years of experience with Python", 1) == "experience:2y"
+    assert seniority("AI Engineer", "junior", "Requirements: 2 years of experience with Python", 2) is None
+    assert seniority("AI Engineer", "unknown", "Great team", 1) is None
 
 
 def test_export_found_rows_carry_seniority(tmp_path):

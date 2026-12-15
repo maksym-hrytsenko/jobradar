@@ -50,7 +50,7 @@ def export(db_path: Path) -> dict:
 
 def _found(row: sqlite3.Row, prefs: Preferences) -> dict:
     data = dict(row)
-    data["seniority"] = seniority(data["level"], data.pop("description"), prefs.max_years)
+    data["seniority"] = seniority(data["title"], data["level"], data.pop("description"), prefs.max_years)
     return data
 
 

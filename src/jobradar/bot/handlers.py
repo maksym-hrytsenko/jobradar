@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from html import escape
 
 from ..delivery.formatter import format_job, job_keyboard
@@ -397,6 +397,28 @@ class BotHandlers:
         await self.reply(t(prefs.ui_language, "resumed"))
 
     # --- actions -------------------------------------------------------------------------------
+
+    async def cmd_stats(self, prefs: Preferences, arg: str) -> None:
+        """How many vacancies each site brought: /stats (30 days), /stats 7, /stats all."""
+        lang = prefs.ui_language
+        if arg and arg != "all" and not (arg.isdigit() and 0 < int(arg) <= 3650):
+            await self.reply(t(lang, "stats_usage"))
+            return
+        days = None if arg == "all" else int(arg or 30)
+        since = (datetime.now(UTC) - timedelta(days=days)).isoformat(timespec="seconds") if days else ""
+        rows = self.db.source_stats(since)
+        period = t(lang, "stats_days", days=days) if days else t(lang, "stats_all")
+        if not rows:
+            await self.reply(t(lang, "stats_empty", period=period))
+            return
+        fields = ("collected", "sent", "pending", "above_level", "interested", "not_interested")
+        lines = [t(lang, "stats_head", period=period)]
+        for row in rows:
+            title = REGISTRY[row["source"]].title if row["source"] in REGISTRY else row["source"]
+            lines.append(t(lang, "stats_line", title=escape(title), **{f: row[f] or 0 for f in fields}))
+        lines.append(t(lang, "stats_line", title=t(lang, "stats_total"),
+                       **{f: sum(row[f] or 0 for row in rows) for f in fields}))
+        await self.reply("\n\n".join(lines))
 
     async def cmd_status(self, prefs: Preferences, arg: str) -> None:
         lang = prefs.ui_language

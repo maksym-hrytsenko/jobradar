@@ -1,7 +1,7 @@
 """Jobstack.it: Czech IT job board. The listing page is server-rendered HTML.
 
 Terms allow use of the site "pouze pro vlastní potřebu" (only for one's own needs): the bot
-reads the first listing page (title, company, city, salary, link) a few times a day. The
+reads the listing pages (title, company, city, salary, level labels, link) twice a day. The
 description page is opened only when the owner presses "Translate".
 """
 
@@ -10,7 +10,7 @@ from __future__ import annotations
 import html as htmllib
 import re
 
-from ..models import RawJob, WorkMode
+from ..models import Level, RawJob, WorkMode
 from ..normalize.fields import parse_salary_text
 from ..normalize.text import html_to_text
 from .base import Source, SourceContext, register
@@ -28,6 +28,9 @@ _SECONDARY = re.compile(
 _LABEL = re.compile(r'<span class="custom-profile-label[^"]*">\s*(?:<span[^>]*></span>)?([^<]*)</span>', re.S)
 _SALARY = re.compile(r'jobposts-item_salary[^>]*>.*?<b>(.*?)</b>', re.S)
 _DESC = re.compile(r'<div class="wysiwyg-content[^"]*">(.*?)</div>', re.S)
+
+# An ad may carry several level labels; the lowest one counts.
+_LEVELS = [("junior", Level.JUNIOR), ("medior", Level.MID), ("senior", Level.SENIOR), ("expert", Level.SENIOR)]
 
 
 def _clean(fragment: str) -> str:
@@ -62,6 +65,7 @@ def parse_listing(page: str) -> list[RawJob]:
             description=" · ".join(labels),  # role, contract and seniority labels
             salary=parse_salary_text(_clean(salary_m.group(1))) if salary_m else None,
             work_mode=mode,
+            level=next((level for label, level in _LEVELS if label in lowered), None),
             extra={"labels": labels},
         ))
     return out
@@ -79,8 +83,15 @@ class JobstackSource(Source):
     default_interval_min = 240
 
     async def fetch(self, ctx: SourceContext) -> list[RawJob]:
-        page = (await ctx.http.get(LIST_URL, interval=5)).text
-        return parse_listing(page)
+        seen: dict[str, RawJob] = {}
+        for number in range(1, int(self.options.get("pages", 25)) + 1):
+            url = LIST_URL + (f"?page={number}" if number > 1 else "")
+            found = parse_listing((await ctx.http.get(url, interval=5)).text)
+            if not found:
+                break
+            for job in found:
+                seen.setdefault(job.source_id, job)
+        return list(seen.values())
 
     async def fetch_description(self, ctx: SourceContext, url: str) -> str:
         return parse_detail((await ctx.http.get(url, interval=5)).text)

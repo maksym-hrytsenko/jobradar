@@ -15,11 +15,13 @@ max_details = 40          # at most this many offer pages per run
 min_interval = 4
 # Slug words that also open an offer page (titles are in the URL slug).
 # Topic words from the profile are used too; these add titles the stack rule may accept.
-extra_slug_words = ["machine", "learning", "python", "devops", "backend", "platform", "data", "intern", "trainee"]
+extra_slug_words = ["machine", "learning", "python", "devops", "backend", "platform", "data", "intern", "trainee",
+                    "engineer", "developer", "vyvojar", "programator"]
 
-[sources.jobstack]        # Jobstack.it listing page (personal use allowed by its terms)
+[sources.jobstack]        # Jobstack.it listing pages (personal use allowed by its terms)
 enabled = true
-interval_min = 240
+interval_min = 720        # the whole list: ads that fit were on pages 2-13, never on the first (2026-12-15)
+pages = 25                # at most; reading stops at the first empty page (~21 in December 2026)
 
 [sources.ats]             # company career pages through public ATS job-board APIs
 enabled = true
@@ -51,15 +53,20 @@ name = "Livesport"
 
 [sources.jooble]          # Jooble REST API. A key is per country: a jooble.org key gives US jobs only.
 enabled = true            # needs a Czech JOOBLE_API_KEY from cz.jooble.org/api/about (docs/SOURCES.md)
-interval_min = 360        # 8 queries x 4 runs = 32 requests/day; the free key allows 100
+interval_min = 360        # 8 queries x 4 runs x up to 3 pages = at most 96 requests/day; the free key allows 100
 host = "cz.jooble.org"    # country host (Jooble's own example on cz.jooble.org/api/about); 403 = key not valid here
 location = "Praha"
+posted_within_days = 3    # only recent ads: otherwise new ones stay beyond the pages read
+pages = 3                 # 30 ads per page
 max_queries = 8
 queries = ["AI engineer", "AI developer", "MLOps", "machine learning", "LLM", "GenAI", "ML engineer", "umělá inteligence"]
 
 [sources.jobscz]          # Jobs.cz search pages (also covers Prace.cz: same ads). ON by the owner's decision
 enabled = true
 interval_min = 360
+region = "praha"          # every page of this region's results (path on jobs.cz/prace/), plus page 1 for the whole country
+pages = 5                 # at most, 30 ads per page
+max_details = 40          # ad pages opened per run, only for new vacancies that may fit
 max_queries = 8
 # Search phrases (the profile's topic words are too short for a search box).
 queries = ["AI engineer", "AI developer", "MLOps", "machine learning", "LLM", "GenAI", "ML engineer", "umělá inteligence"]
@@ -69,7 +76,7 @@ enabled = true            # robots.txt and the terms forbid it (docs/SOURCES.md)
 interval_min = 360
 min_interval = 6          # seconds between requests; LinkedIn answers 429 to bursts
 location = "Prague, Czechia"
-posted_within_hours = 168 # only listings from the last week
+posted_within_hours = 48  # only listings from the last two days: a week has more than `pages` can show
 pages = 2                 # 10 cards per page
 max_queries = 8
 max_details = 40          # description pages per run, only for listings not stored yet

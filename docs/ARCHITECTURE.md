@@ -73,7 +73,7 @@ class MySource(Source):
     default_interval_min = 240
 
     async def fetch(self, ctx: SourceContext) -> list[RawJob]: ...
-    async def fetch_description(self, ctx, url) -> str: ...   # необов'язково, для «Переклад»
+    async def fetch_description(self, ctx, url) -> str: ...   # необов'язково: для «Переклад», а з reads_descriptions = True — і для нових вакансій перед фільтром
 ```
 
 `ctx.http` — `PoliteClient`, `ctx.keywords` — слова пошуку власника (для джерел з пошуком), `ctx.known_ids` — уже збережені ідентифікатори цього джерела (щоб не відкривати їх знову).

@@ -6,7 +6,7 @@ import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from .filters import match
+from .filters import match, may_fit
 from .http import Blocked, FetchError, PoliteClient
 from .models import RawJob
 from .normalize import normalize
@@ -105,7 +105,10 @@ class Pipeline:
         prefs = load_prefs(self.db)
         started = datetime.now(UTC)
         try:
-            raws = await source.fetch(self.context(source, prefs))
+            ctx = self.context(source, prefs)
+            raws = await source.fetch(ctx)
+            if source.reads_descriptions:
+                raws = await self.read_descriptions(source, ctx, raws, prefs)
         except Blocked as exc:
             log.warning("source blocked, skipping", extra={"source": source.name, "error": str(exc)})
             self.db.record_run(source.name, ok=False, error=f"blocked: {exc}")
@@ -126,6 +129,35 @@ class Pipeline:
                    "matched": result.matched, "seconds": round((datetime.now(UTC) - started).total_seconds(), 1)},
         )
         return result
+
+    async def read_descriptions(self, source: Source, ctx: SourceContext, raws: list[RawJob],
+                                prefs: Preferences) -> list[RawJob]:
+        """Fill the text of new vacancies that fit by title, or may fit by stack, so that the filter sees
+        the required level and experience. Those over `max_details` wait for the next run."""
+        prefs = with_sprint(self.db, prefs)
+        limit, opened, out = int(source.options.get("max_details", 40)), 0, []
+        blocked = False
+        for raw in raws:
+            if raw.source_id in ctx.known_ids or blocked or not may_fit(normalize(raw), prefs):
+                out.append(raw)
+                continue
+            if opened >= limit:
+                continue
+            opened += 1
+            try:
+                text = await source.fetch_description(ctx, raw.url)
+            except Blocked as exc:  # judge the rest by the listing, as before
+                log.warning("ad pages blocked", extra={"source": source.name, "error": str(exc)})
+                blocked, text = True, ""
+            except FetchError as exc:  # the ad may be gone
+                log.info("ad page failed", extra={"source": source.name, "error": str(exc)})
+                text = ""
+            if text:
+                raw.description = f"{raw.description}\n{text}".strip()
+            out.append(raw)
+        if len(out) < len(raws):
+            log.info("ad pages capped", extra={"source": source.name, "left": len(raws) - len(out), "max": limit})
+        return out
 
     async def run_due(self, *, force: bool = False) -> IngestResult:
         total = IngestResult()

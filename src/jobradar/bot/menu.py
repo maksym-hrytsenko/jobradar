@@ -25,8 +25,9 @@ _MENUS: dict[str, list[list[Button]]] = {
     MAIN: [
         [("🆕 Нові вакансії", "🆕 New vacancies", "new"), ("⭐ Цікаві", "⭐ Liked", "liked")],
         [("🔎 Фільтри", "🔎 Filters", f"menu:{FILTERS}"), ("⏰ Розклад", "⏰ Schedule", "schedule")],
-        [("📊 Стан", "📊 Status", "status"), ("🔄 Перевірити зараз", "🔄 Check now", "now")],
-        [("⚙️ Налаштування", "⚙️ Settings", f"menu:{SETTINGS}"), ("❓ Довідка", "❓ Help", "help")],
+        [("📊 Стан", "📊 Status", "status"), ("📈 Сайти", "📈 Sites", "stats")],
+        [("🔄 Перевірити зараз", "🔄 Check now", "now"), ("⚙️ Налаштування", "⚙️ Settings", f"menu:{SETTINGS}")],
+        [("❓ Довідка", "❓ Help", "help")],
     ],
     FILTERS: [
         [("🔎 Слова пошуку", "🔎 Keywords", "keywords"), ("📍 Міста", "📍 Cities", "cities")],
