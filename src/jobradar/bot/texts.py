@@ -34,6 +34,7 @@ TEXTS: dict[str, dict[str, str]] = {
             "/settings — усі налаштування\n"
             "/status — джерела: останній запуск і помилки\n"
             "/stats 30 — скільки вакансій дав кожен сайт за 30 днів; /stats all — за весь час\n"
+            "/skills — у скількох вакансіях згадано кожну навичку\n"
             "/now — перевірити джерела зараз\n"
             "/send — показати нові вакансії зараз\n"
             "/menu — меню внизу екрана\n"
@@ -142,6 +143,10 @@ TEXTS: dict[str, dict[str, str]] = {
         "sprint_active": "🏃 Спринт: {name}{words}",
         "sprint_hold": "⏸ Спринт «{name}» завершено: вакансії накопичуються в черзі. /send — показати зараз.",
         "status_never": "ще не запускалося",
+        "skills_head": "<b>Навички у вакансіях</b>\n⭐ «Цікавить»: {liked}; 📋 усі, що пройшли фільтр: {found}\n",
+        "skills_line": "{n}. <b>{name}</b>: ⭐ {liked} ({share}%) · 📋 {found}",
+        "skills_short": "\nНе враховано, бо відомий лише уривок тексту: ⭐ {liked}, 📋 {found}.",
+        "skills_empty": "Вакансій із повним текстом ще немає.",
         "stats_head": "<b>Звідки вакансії</b> ({period})",
         "stats_line": "<b>{title}</b>: надіслано {sent}, у черзі {pending}\nзібрано {collected}, "
                       "відсіяно за рівнем чи досвідом {above_level}\n⭐ цікавить {interested}, ✖️ не цікавить {not_interested}",
@@ -235,6 +240,7 @@ TEXTS: dict[str, dict[str, str]] = {
             "/settings — all settings\n"
             "/status — sources: last run and errors\n"
             "/stats 30 — vacancies from each site in 30 days; /stats all — all time\n"
+            "/skills — in how many vacancies each skill is named\n"
             "/now — check sources now\n"
             "/send — show new vacancies now\n"
             "/menu — the bottom menu\n"
@@ -342,6 +348,10 @@ TEXTS: dict[str, dict[str, str]] = {
         "sprint_active": "🏃 Sprint: {name}{words}",
         "sprint_hold": "⏸ Sprint “{name}” is over: vacancies wait in the queue. /send shows them now.",
         "status_never": "not run yet",
+        "skills_head": "<b>Skills in vacancies</b>\n⭐ interested: {liked}; 📋 all that passed the filter: {found}\n",
+        "skills_line": "{n}. <b>{name}</b>: ⭐ {liked} ({share}%) · 📋 {found}",
+        "skills_short": "\nLeft out, only a snippet is known: ⭐ {liked}, 📋 {found}.",
+        "skills_empty": "No vacancies with a full text yet.",
         "stats_head": "<b>Vacancies by site</b> ({period})",
         "stats_line": "<b>{title}</b>: sent {sent}, queued {pending}\ncollected {collected}, "
                       "dropped for level or experience {above_level}\n⭐ interested {interested}, ✖️ not interested {not_interested}",
@@ -424,6 +434,7 @@ COMMANDS = {
         ("format", "Формат повідомлень"),
         ("status", "Джерела: останній запуск"),
         ("stats", "Скільки вакансій дав кожен сайт"),
+        ("skills", "Які навички просять найчастіше"),
         ("now", "Перевірити джерела зараз"),
         ("send", "Нові вакансії зараз"),
         ("liked", "Вакансії «цікавить»"),
@@ -448,6 +459,7 @@ COMMANDS = {
         ("format", "Message format"),
         ("status", "Sources: last run"),
         ("stats", "Vacancies from each site"),
+        ("skills", "Most wanted skills"),
         ("now", "Check sources now"),
         ("send", "New vacancies now"),
         ("liked", "Interesting vacancies"),

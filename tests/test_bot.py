@@ -272,3 +272,24 @@ def test_stats_count_vacancies_per_site(db, tg):
     assert "Звідки вакансії" in tg.sent[-1]["text"]
     run(bot.handle_update(msg("/stats soon")))
     assert "/stats 7" in tg.sent[-1]["text"]
+
+
+def test_skills_counts_liked_and_found(db, tg):
+    bot = make_bot(db, tg)
+    run(bot.handle_update(msg("/skills")))
+    assert "немає" in tg.sent[-1]["text"]
+    text = "Popis práce v týmu. " * 30
+    ingest(db, [
+        RawJob(source="jooble", source_id="1", url="u1", title="AI Engineer", company="A", location="Praha",
+               description="Python a Docker. " + text),
+        RawJob(source="jooble", source_id="2", url="u2", title="ML Engineer", company="B", location="Praha",
+               description="Python. " + text),
+        RawJob(source="jooble", source_id="3", url="u3", title="ML Developer", company="C", location="Praha",
+               description="Python..."),
+    ], Preferences())
+    db.set_decision(db.pending()[0], "interested")
+    run(bot.handle_update(msg("🧠 Навички")))
+    answer = tg.sent[-1]["text"]
+    assert "⭐ «Цікавить»: 1; 📋 усі, що пройшли фільтр: 2" in answer
+    assert "<b>Python</b>: ⭐ 1 (100%) · 📋 2" in answer and "<b>Docker</b>: ⭐ 1 (100%) · 📋 1" in answer
+    assert "⭐ 0, 📋 1" in answer  # the snippet is not counted

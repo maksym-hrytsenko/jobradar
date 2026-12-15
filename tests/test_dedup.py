@@ -62,3 +62,11 @@ def test_different_companies_are_not_merged(db):
     a, _ = db.upsert_job(_job("x", "1", "Data Engineer", company="Alfa"))
     b, new = db.upsert_job(_job("x", "2", "Data Engineer", company="Beta"))
     assert a != b and new
+
+
+def test_a_full_text_replaces_a_snippet(db):
+    snippet, full = "Seniorní..." * 25, "Celý text. " * 80
+    job_id, _ = db.upsert_job(_job("jooble", "s", "AI Engineer | práce", company="", description=snippet))
+    again, new = db.upsert_job(_job("hiringly", "f", "AI Engineer | práce", company="", description=full))
+    assert again == job_id and not new
+    assert db.get_job(job_id).description == full.strip()

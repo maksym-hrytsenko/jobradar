@@ -105,6 +105,7 @@ SCHEMA = [
 ]
 
 FUZZY_WINDOW_DAYS = 45
+SNIPPET = 400  # a shorter description is a piece of the ad (Jooble gives ~270 characters), not its text
 
 
 def now_iso() -> str:
@@ -209,7 +210,7 @@ class Database:
             updates["salary"] = _salary_json(job.salary)
         if not row["city"] and job.city:
             updates["city"] = job.city
-        if len(row["description"]) < 200 and len(job.description) > len(row["description"]):
+        if len(row["description"]) < SNIPPET and len(job.description) > len(row["description"]):
             updates["description"] = job.description
         skills = json.loads(row["skills"])
         merged = skills + [s for s in job.skills if s not in skills]
@@ -236,6 +237,13 @@ class Database:
 
     def known_source_ids(self, source: str) -> set[str]:
         return {r[0] for r in self.conn.execute("SELECT source_id FROM job_links WHERE source=?", (source,))}
+
+    def skill_texts(self, liked: bool) -> list[tuple[str, str, list[str]]]:
+        """(title, description, skills) of the vacancies marked "interested", or of all that passed the filter."""
+        where = ("JOIN decisions d ON d.job_id = j.id WHERE d.decision = 'interested'" if liked else
+                 "JOIN deliveries q ON q.job_id = j.id WHERE q.status IN ('pending', 'sent')")
+        return [(r[0], r[1], json.loads(r[2])) for r in
+                self.conn.execute(f"SELECT j.title, j.description, j.skills FROM jobs j {where}")]
 
     def set_description(self, job_id: int, text: str) -> None:
         self.conn.execute("UPDATE jobs SET description=? WHERE id=?", (text, job_id))

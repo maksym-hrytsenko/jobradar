@@ -6,13 +6,13 @@ A personal Telegram bot that collects job vacancies from Czech job sites, normal
 
 ## What it does
 
-- **Collects** vacancies from six sources: Jobs.cz (and Prace.cz through it), StartupJobs.cz, Jobstack.it, the Jooble API, LinkedIn public job search (signed-out, no account), and company career pages through public ATS APIs (Greenhouse, Lever, Workable, Recruitee, SmartRecruiters).
+- **Collects** vacancies from seven sources: Jobs.cz (and Prace.cz through it), StartupJobs.cz, Jobstack.it, the Jooble API, Hiringly, LinkedIn public job search (signed-out, no account), and company career pages through public ATS APIs (Greenhouse, Lever, Workable, Recruitee, SmartRecruiters).
 - **Normalizes** title, company, city, work mode (office / hybrid / remote), skills, seniority, employment type, salary, language and date.
 - **De-duplicates** across sites: the same vacancy from two sites arrives as one message marked "also on: …".
 - **Filters** by topic and role words in the title, a tech-stack rule for the description, exclusions, levels (also when only the text names them: "As a Senior Engineer, you will…", "10+ years"), cities, remote work and language. Every verdict has a reason (`match`, `exclude:senior`, `data-stack`…), so a wrong decision is easy to trace and turn into a test.
 - **Delivers** a digest at set times (or each vacancy at once), with quiet hours; a vacancy is never sent twice.
 - **Feedback buttons:** 👍 saves the vacancy to `/liked` and removes the card, 👎 removes it; the chat holds only unchecked vacancies.
-- **Statistics per site** (`/stats`): sent, queued, collected, dropped for level or experience, liked and disliked.
+- **Statistics per site** (`/stats`): sent, queued, collected, dropped for level or experience, liked and disliked. **Skill ranking** (`/skills`): in how many liked and matching vacancies each skill is named.
 - **Translation on demand** (DeepL Free or Claude Haiku) with a cache and a daily cost budget; every paid call is logged.
 
 Example card (English interface):
@@ -76,7 +76,7 @@ The bot answers only its owner (`TELEGRAM_OWNER_ID`) in a private chat and ignor
 
 ## Tests
 
-`make test` runs 152 tests without network access: parsers on fixture pages (invented data in the real page structure), normalization, de-duplication, filters, delivery, bot commands and buttons, translation cache and budget. Real APIs are never called in tests (fake clients, `httpx.MockTransport`).
+`make test` runs 158 tests without network access: parsers on fixture pages (invented data in the real page structure), normalization, de-duplication, filters, delivery, bot commands and buttons, translation cache and budget. Real APIs are never called in tests (fake clients, `httpx.MockTransport`).
 
 ## Project layout
 

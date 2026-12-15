@@ -13,6 +13,7 @@ from ..delivery.telegram import TelegramClient, TelegramError, split_text
 from ..filters import match
 from ..normalize import normalize
 from ..normalize.fields import canonical_city
+from ..normalize.skills import count_skills
 from ..pipeline import Pipeline, ingest, load_prefs, refilter_recent, save_prefs
 from ..preferences import VALID_LEVELS, Preferences, minutes, parse_time
 from ..sources import REGISTRY
@@ -419,6 +420,25 @@ class BotHandlers:
         lines.append(t(lang, "stats_line", title=t(lang, "stats_total"),
                        **{f: sum(row[f] or 0 for row in rows) for f in fields}))
         await self.reply("\n\n".join(lines))
+
+    async def cmd_skills(self, prefs: Preferences, arg: str) -> None:
+        """How often each skill is named: in the vacancies marked "interested" and in all that passed the filter."""
+        lang = prefs.ui_language
+        top = int(arg) if arg.isdigit() and int(arg) > 0 else 30
+        liked, liked_n, liked_short = count_skills(self.db.skill_texts(liked=True))
+        found, found_n, found_short = count_skills(self.db.skill_texts(liked=False))
+        if not found_n and not liked_n:
+            await self.reply(t(lang, "skills_empty"))
+            return
+        order = sorted(set(liked) | set(found), key=lambda s: (-liked[s], -found[s], s))[:top]
+        lines = [t(lang, "skills_head", liked=liked_n, found=found_n)]
+        for number, name in enumerate(order, 1):
+            lines.append(t(lang, "skills_line", n=number, name=escape(name), liked=liked[name], found=found[name],
+                           share=round(100 * liked[name] / liked_n) if liked_n else 0))
+        if liked_short or found_short:
+            lines.append(t(lang, "skills_short", liked=liked_short, found=found_short))
+        for part in split_text("\n".join(lines)):
+            await self.reply(part)
 
     async def cmd_status(self, prefs: Preferences, arg: str) -> None:
         lang = prefs.ui_language

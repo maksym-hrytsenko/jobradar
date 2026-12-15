@@ -48,6 +48,14 @@ def word_pattern(word: str) -> re.Pattern[str]:
     return re.compile(rf"(?<![\w+#.]){body}(?![\w+#])")
 
 
+def inflected(word: str) -> list[str]:
+    """The word and its common Czech case forms: "v Pythonu", "s Dockerem", "o LangChainu"."""
+    last = word[-1:].lower()
+    if len(word) < 4 or not word.isascii() or not last.isalpha() or last in "aeiouys":
+        return [word]
+    return [word, word + "u", word + "em"]
+
+
 def contains_word(lower_text: str, word: str) -> bool:
     return bool(word_pattern(word).search(lower_text))
 

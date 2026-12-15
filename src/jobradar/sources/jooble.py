@@ -1,6 +1,7 @@
 """Jooble REST API (aggregator; includes many Czech boards). Needs a free key: JOOBLE_API_KEY.
 
-POST https://{host}/api/{key}  {"keywords": "...", "location": "...", "page": 1, "datecreatedfrom": "YYYY-MM-DD"}
+POST https://{host}/api/{key}  {"keywords": "...", "location": "...", "page": 1, "ResultOnPage": 100,
+    "datecreatedfrom": "YYYY-MM-DD"}
 -> {"totalCount": N, "jobs": [{"id", "title", "location", "snippet", "salary", "source",
     "type", "link", "company", "updated"}]}
 """
@@ -14,7 +15,7 @@ from ..normalize.fields import employment_from_schema, parse_salary_text
 from .base import Source, SourceContext, register
 from .jsonld import parse_date
 
-PAGE_SIZE = 30
+PAGE_SIZE = 100  # the API gives 30 unless asked for more
 
 
 def parse_response(data: dict) -> list[RawJob]:
@@ -51,7 +52,7 @@ class JoobleSource(Source):
         queries = list(self.options.get("queries") or ctx.keywords)[: int(self.options.get("max_queries", 8))]
         seen: dict[str, RawJob] = {}
         pages, days = int(self.options.get("pages", 1)), int(self.options.get("posted_within_days", 0))
-        body = {"location": self.options.get("location", "")}
+        body = {"location": self.options.get("location", ""), "ResultOnPage": PAGE_SIZE}
         if days:  # without it the first pages repeat the same old ads and new ones stay further down
             body["datecreatedfrom"] = (datetime.now(UTC) - timedelta(days=days)).date().isoformat()
         for query in queries:

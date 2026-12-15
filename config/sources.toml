@@ -51,15 +51,87 @@ kind = "recruitee"
 token = "livesport"
 name = "Livesport"
 
+# Checked 2026-12-15: each of these had jobs in Prague or remote in Europe.
+[[sources.ats.companies]]
+kind = "lever"
+token = "ataccama"
+name = "Ataccama"
+
+[[sources.ats.companies]]
+kind = "lever"
+token = "filevine"
+name = "Filevine"
+
+[[sources.ats.companies]]
+kind = "greenhouse"
+token = "ipfabric"
+name = "IP Fabric"
+
+[[sources.ats.companies]]
+kind = "greenhouse"
+token = "jetbrains"
+name = "JetBrains"
+
+[[sources.ats.companies]]
+kind = "lever"
+token = "keboola"
+name = "Keboola"
+
+[[sources.ats.companies]]
+kind = "greenhouse"
+token = "make"
+name = "Make"
+
+[[sources.ats.companies]]
+kind = "lever"
+token = "quantlane"
+name = "Quantlane"
+
+[[sources.ats.companies]]
+kind = "greenhouse"
+token = "similarweb"
+name = "Similarweb"
+
+[[sources.ats.companies]]
+kind = "recruitee"
+token = "strv"
+name = "STRV"
+
+[[sources.ats.companies]]
+kind = "greenhouse"
+token = "wrike"
+name = "Wrike"
+
+[[sources.ats.companies]]
+kind = "greenhouse"
+token = "nebius"
+name = "Nebius"
+
+[[sources.ats.companies]]
+kind = "greenhouse"
+token = "shipmonk"
+name = "ShipMonk"
+
 [sources.jooble]          # Jooble REST API. A key is per country: a jooble.org key gives US jobs only.
 enabled = true            # needs a Czech JOOBLE_API_KEY from cz.jooble.org/api/about (docs/SOURCES.md)
-interval_min = 360        # 8 queries x 4 runs x up to 3 pages = at most 96 requests/day; the free key allows 100
+interval_min = 360        # 14 queries x 4 runs = 56 requests/day, a little more when a query has over 100 ads; the free key allows 100
 host = "cz.jooble.org"    # country host (Jooble's own example on cz.jooble.org/api/about); 403 = key not valid here
 location = "Praha"
 posted_within_days = 3    # only recent ads: otherwise new ones stay beyond the pages read
-pages = 3                 # 30 ads per page
-max_queries = 8
-queries = ["AI engineer", "AI developer", "MLOps", "machine learning", "LLM", "GenAI", "ML engineer", "umělá inteligence"]
+pages = 2                 # 100 ads per page
+max_queries = 14
+queries = ["AI engineer", "AI developer", "MLOps", "machine learning", "LLM", "GenAI", "ML engineer", "umělá inteligence",
+           "AI agent", "Python developer", "DevOps engineer", "AI automatizace", "AI trainee", "AI stáž"]
+
+[sources.hiringly]        # hiringly.ai: sitemap + JobPosting JSON-LD; the full text of many ads Jooble shows in part
+enabled = true
+interval_min = 360
+max_details = 60          # ad pages per run; AI titles first, then newest
+min_interval = 4
+extra_slug_words = ["machine", "learning", "python", "devops", "backend", "platform", "intern", "trainee",
+                    "engineer", "developer", "vyvojar", "programator"]
+skip_slug_words = ["senior", "seniorni", "sr", "medior", "lead", "leader", "head", "principal", "staff", "architect",
+                   "architekt", "expert", "director", "manager", "manazer", "vedouci"]
 
 [sources.jobscz]          # Jobs.cz search pages (also covers Prace.cz: same ads). ON by the owner's decision
 enabled = true
@@ -70,6 +142,7 @@ max_details = 40          # ad pages opened per run, only for new vacancies that
 max_queries = 8
 # Search phrases (the profile's topic words are too short for a search box).
 queries = ["AI engineer", "AI developer", "MLOps", "machine learning", "LLM", "GenAI", "ML engineer", "umělá inteligence"]
+# More phrases (AI agent, Python developer, DevOps, AI stáž…) brought no new match on 2026-12-15.
 
 [sources.linkedin]        # LinkedIn public job search as a signed-out visitor. ON by the owner's decision:
 enabled = true            # robots.txt and the terms forbid it (docs/SOURCES.md); no account is used
@@ -81,3 +154,4 @@ pages = 2                 # 10 cards per page
 max_queries = 8
 max_details = 40          # description pages per run, only for listings not stored yet
 queries = ["AI engineer", "AI developer", "MLOps", "machine learning", "LLM", "GenAI", "ML engineer", "AI agents"]
+entry_queries = ["AI", "Python", "DevOps"]   # only "Internship" and "Entry level" jobs

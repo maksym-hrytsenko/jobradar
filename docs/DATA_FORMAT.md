@@ -21,7 +21,7 @@
 | `dedup_key` | `компанія\|заголовок` | `neuronka\|junior ml engineer` | `dedup.py` |
 | `extra` | JSON | `{"isco": "25121"}` | службові дані джерела |
 
-Значення `source`: `mpsv`, `startupjobs`, `jobstack`, `ats`, `jooble`, `jobscz`, `simulator`.
+Значення `source`: `mpsv`, `startupjobs`, `jobstack`, `ats`, `jooble`, `hiringly`, `jobscz`, `linkedin`, `simulator`.
 
 ## База даних (`data/jobradar.db`, SQLite)
 

@@ -18,6 +18,7 @@ import re
 from datetime import datetime, timezone
 from urllib.parse import urlencode
 
+from ..http import FetchError
 from ..models import Employment, Level, RawJob
 from .base import Source, SourceContext, register
 
@@ -27,6 +28,7 @@ SEARCH_URL = "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/se
 DETAIL_URL = "https://www.linkedin.com/jobs-guest/jobs/api/jobPosting/{id}"
 VIEW_URL = "https://www.linkedin.com/jobs/view/{id}/"
 PAGE_SIZE = 10
+ENTRY_LEVELS = "1,2"  # LinkedIn's "Internship" and "Entry level"
 
 _CARD = re.compile(r'data-entity-urn="urn:li:jobPosting:(\d+)"(.*?)</li>', re.S)
 _TITLE = re.compile(r'<h3 class="base-search-card__title">(.*?)</h3>', re.S)
@@ -109,25 +111,39 @@ class LinkedInSource(Source):
         if self.options.get("posted_within_hours"):
             params["f_TPR"] = f"r{int(self.options['posted_within_hours']) * 3600}"
         pages = int(self.options.get("pages", 2))
+        # Beginner jobs get searches of their own: in the common ones seniors take most of the few cards shown.
+        searches = [(q, {}) for q in queries]
+        searches += [(q, {"f_E": ENTRY_LEVELS}) for q in self.options.get("entry_queries", [])]
         seen: dict[str, RawJob] = {}
-        for query in queries:
-            for page in range(pages):
-                url = SEARCH_URL + urlencode({"keywords": query, **params, "start": page * PAGE_SIZE})
-                found = parse_search((await self._get(ctx, url)).text)
-                for job in found:
-                    seen.setdefault(job.source_id, job)
-                if len(found) < PAGE_SIZE:
-                    break
+        try:
+            for query, extra in searches:
+                for page in range(pages):
+                    url = SEARCH_URL + urlencode({"keywords": query, **params, **extra, "start": page * PAGE_SIZE})
+                    found = parse_search((await self._get(ctx, url)).text)
+                    for job in found:
+                        seen.setdefault(job.source_id, job)
+                    if len(found) < PAGE_SIZE:
+                        break
+        except FetchError as exc:  # 429 after a while: what was read is still good
+            if not seen:
+                raise
+            log.warning("linkedin: search cut short", extra={"error": str(exc), "found": len(seen)})
         todo = [j for j in seen.values() if j.source_id not in ctx.known_ids]
         max_details = int(self.options.get("max_details", 25))
         if len(todo) > max_details:
             log.info("linkedin: capped detail pages", extra={"candidates": len(todo), "max": max_details})
         todo.sort(key=lambda j: j.posted_at or datetime.min.replace(tzinfo=timezone.utc), reverse=True)
+        read: list[RawJob] = []
         for job in todo[:max_details]:
-            parse_detail((await self._get(ctx, DETAIL_URL.format(id=job.source_id))).text, job)
+            try:
+                parse_detail((await self._get(ctx, DETAIL_URL.format(id=job.source_id))).text, job)
+            except FetchError as exc:  # the rest wait for the next run
+                log.warning("linkedin: details cut short", extra={"error": str(exc), "read": len(read)})
+                break
+            read.append(job)
         # Stored ones come back without details: for a known listing the database only refreshes last_seen.
         known = [j for j in seen.values() if j.source_id in ctx.known_ids]
-        return known + todo[:max_details]
+        return known + read
 
     async def fetch_description(self, ctx: SourceContext, url: str) -> str:
         match = re.search(r"/jobs/view/(?:[^/]*-)?(\d+)", url)

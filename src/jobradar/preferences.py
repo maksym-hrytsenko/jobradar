@@ -20,7 +20,7 @@ DEFAULT_INCLUDE = [
 DEFAULT_ROLES = [
     "engineer", "engineers", "engineering", "developer", "developers", "inženýr", "inženýrka", "inženýři",
     "vývojář", "vývojářka", "vývojáři", "programátor", "programátorka", "builder",
-    "intern", "internship", "trainee", "stážista", "stážistka", "stáž",
+    "intern", "internship", "trainee", "stážista", "stážistka", "stáž", "student", "studentka",
 ]
 # Stack words: an engineering title without topic words ("Python Developer", "DevOps Engineer")
 # still matches when its skills and description name at least `stack_min` of these.
@@ -47,9 +47,10 @@ DEFAULT_EXCLUDE = [
 
 # Words added to the default profile after it was first saved. A saved profile older than
 # PROFILE_VERSION gets them on load, so the owner does not have to /reset.
-PROFILE_VERSION = 3
+PROFILE_VERSION = 4
 PROFILE_UPGRADES: dict[int, dict[str, list[str]]] = {
     2: {"exclude": DEFAULT_EXCLUDE[DEFAULT_EXCLUDE.index("data engineer"):]},
+    4: {"roles": ["student", "studentka"]},  # working students, the same as "stáž"
 }
 # Levels taken out of a saved profile by an upgrade: medior is above the owner's level (owner, 2026-12-11).
 PROFILE_LEVEL_REMOVALS: dict[int, list[str]] = {3: ["mid"]}

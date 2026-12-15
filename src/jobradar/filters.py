@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from .models import Job, WorkMode
 from .models import Level
 from .normalize.fields import canonical_city, detect_level, required_years
-from .normalize.text import contains_keyword, fold
+from .normalize.text import contains_keyword, fold, inflected
 from .preferences import Preferences
 
 
@@ -67,7 +67,7 @@ def match(job: Job, prefs: Preferences) -> Verdict:
     # An engineering title without topic words still fits when the stack is right:
     # "Python Developer" building RAG with LangChain and OpenAI.
     stack_text = _searchable(job, with_description=True)
-    stack = [word for word in prefs.stack if contains_keyword(stack_text, word)]
+    stack = [word for word in prefs.stack if any(contains_keyword(stack_text, form) for form in inflected(word))]
     if prefs.stack and len(stack) >= max(1, prefs.stack_min):
         # A data job that mentions ML on the side ("Programátor": Spark, ETL, MLOps) is not an AI job.
         data = [word for word in DATA_TOOLS if contains_keyword(stack_text, word)]

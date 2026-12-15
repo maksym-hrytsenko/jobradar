@@ -7,7 +7,7 @@
 | Налаштування | Значення за замовчуванням |
 |---|---|
 | Тема в назві (`/include`) | ai, ml, mlops, ml ops, llmops, llm, genai, gen ai, generative ai, generativní ai, machine learning, deep learning, strojové učení, umělá inteligence, umělou inteligenci, umělé inteligence, rag, agentic, nlp |
-| Роль у назві (`/roles`) | engineer, engineers, engineering, developer, developers, inženýr, inženýrka, inženýři, vývojář, vývojářka, vývojáři, programátor, programátorka, builder, intern, internship, trainee, stážista, stážistka, stáž |
+| Роль у назві (`/roles`) | engineer, engineers, engineering, developer, developers, inženýr, inženýrka, inženýři, vývojář, vývojářka, vývojáři, programátor, programátorka, builder, intern, internship, trainee, stážista, stážistka, stáž, student, studentka |
 | Стек (`/stack`), потрібно 2 слова | llm, rag, langchain, langgraph, llamaindex, pytorch, tensorflow, hugging face, mlflow, kubeflow, sagemaker, vertex ai, azure ml, vector database, embeddings, openai, claude, gemini, ai agents, agentic, prompt engineering, fine-tuning, mcp, vllm, mlops, machine learning |
 | Виключення (`/exclude`) | senior, sr, lead, head of, principal, staff, architect, architekt, expert, director, manager, vice president, sales, obchodní, obchodník, account manager, marketing, recruiter, ai ok, php, laravel, security, cybersecurity, cyber, secops, devsecops, kyberbezpečnost, kybernetické, kybernetická, bezpečnost, bezpečnosti, bezpečnostní, computer vision, vision, perception, data engineer, data engineers, data engineering, datový inženýr, datová inženýrka, data analyst, data analytics, analyst, analytics, analytik, analytička, business intelligence, bi developer, databricks |
 | Рівні | intern, junior, unknown |
@@ -75,6 +75,7 @@
 | `/ui` | `uk` / `en` | |
 | `/pause`, `/resume` | вакансії збираються, але не надсилаються | |
 | `/stats` | скільки вакансій дав кожен сайт: надіслано, у черзі, зібрано, відсіяно за рівнем чи досвідом, «цікавить» і «не цікавить»; за 30 днів, за вказану кількість днів або `all` | `/stats 7` |
+| `/skills` | у скількох вакансіях згадано кожну навичку: серед «Цікавить» і серед усіх, що пройшли фільтр; число — скільки рядків показати (30). Рахується з текстів щоразу, за словником `normalize/skills.py`; вакансії, від яких відомий лише уривок, не враховуються | `/skills 50` |
 
 **Дайджест** — у кожен із вказаних часів бот надсилає одне повідомлення «🆕 Нових вакансій: N» з кнопками «👀 Переглянути 10» і «📋 Переглянути все». Самі картки приходять лише після натискання; якщо після «Переглянути 10» лишилися ще, з'являється нове повідомлення з рештою. Попереднє повідомлення з кількістю бот видаляє, тож у чаті завжди одне актуальне. Час, що припадає на тихі години, пропускається. Те саме повідомлення можна викликати будь-коли: кнопка «🆕 Нові вакансії» або `/send`. **Одразу** (`instant`): нові вакансії надсилаються протягом хвилини після перевірки джерела; у тихі години чекають їхнього кінця.
 
@@ -84,7 +85,7 @@
 
 | Розділ | Кнопки |
 |---|---|
-| Головне | 🆕 Нові вакансії · ⭐ Цікаві · 🔎 Фільтри · ⏰ Розклад · 📊 Стан · 📈 Сайти · 🔄 Перевірити зараз · ⚙️ Налаштування · ❓ Довідка |
+| Головне | 🆕 Нові вакансії · ⭐ Цікаві · 🔎 Фільтри · ⏰ Розклад · 📊 Стан · 📈 Сайти · 🔄 Перевірити зараз · ⚙️ Налаштування · 🧠 Навички · ❓ Довідка |
 | 🔎 Фільтри | 🔎 Слова пошуку · 📍 Міста · 🎚 Рівні · 🌍 Віддалено · 🗣 Мова вакансій · 📋 Усі налаштування |
 | ⚙️ Налаштування | 📬 Режим · 🧾 Формат · 🌐 Переклад · 💬 Мова бота · ⏸ Пауза · ▶️ Продовжити · ♻️ Скинути · 🧪 Тест |
 

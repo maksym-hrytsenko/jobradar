@@ -151,3 +151,18 @@ def test_normalize_end_to_end():
     assert job.work_mode is WorkMode.HYBRID
     assert {"Spark", "Kafka", "Python"} <= set(job.skills)
     assert job.dedup_key == "firma|junior data engineer"
+
+
+def test_skills_in_czech_case_forms():
+    skills = extract_skills("Vývojář", "Praxe v Pythonu a JavaScriptu, práce s Dockerem, PyTorchem a v Javě.")
+    assert {"Python", "JavaScript", "Docker", "PyTorch", "Java"} <= set(skills)
+    assert "Rust" not in extract_skills("Vývojář", "Nabízíme růst a podporu")
+
+
+def test_count_skills_counts_vacancies_not_mentions():
+    from jobradar.normalize.skills import count_skills
+    long = "Python, Python, Dockerem. " + "Popis práce. " * 40
+    counts, counted, short = count_skills([("A", long, []), ("B", long.replace("Python", "Java"), ["Kubernetes"]),
+                                           ("C", "Python...", [])])
+    assert (counted, short) == (2, 1)
+    assert counts["Python"] == 1 and counts["Docker"] == 2 and counts["Kubernetes"] == 1

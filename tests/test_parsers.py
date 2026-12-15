@@ -7,7 +7,7 @@ import httpx
 
 from jobradar.http import PoliteClient
 from jobradar.models import Employment, Level, WorkMode
-from jobradar.sources import ats, jobscz, jobstack, jooble, linkedin, mpsv, startupjobs
+from jobradar.sources import ats, hiringly, jobscz, jobstack, jooble, linkedin, mpsv, startupjobs
 from jobradar.sources.base import SourceContext
 from jobradar.sources.jsonld import find_job_postings
 
@@ -269,3 +269,46 @@ def test_jooble_asks_for_recent_ads_page_by_page(monkeypatch):
     jobs = asyncio.run(source.fetch(SourceContext(http=_client(handler), secrets={"jooble": "k"})))
     assert [j.source_id for j in jobs] == ["1", "2"] and [b["page"] for b in bodies] == [1, 2, 3]
     assert all(len(b["datecreatedfrom"]) == 10 for b in bodies)
+
+
+def test_hiringly_opens_new_fitting_ads_only():
+    ad = (FIX / "hiringly_ad.html").read_text()
+    loc = "<url><loc>https://hiringly.ai/cs/positions/{}</loc><lastmod>{}</lastmod></url>".format
+    sitemap = (loc("python-developer-praha-aaaaa1", "2026-12-14") + loc("ai-engineer-vymyslena-pozice-aaaaa2", "2026-12-13")
+               + loc("senior-ai-engineer-aaaaa3", "2026-12-14") + loc("skladnik-aaaaa4", "2026-12-14")
+               + loc("ml-engineer-aaaaa5", "2026-12-14") + loc("ai-developer-aaaaa6", "2026-12-12"))
+    opened = []
+
+    def handler(request):
+        path = request.url.path
+        if path == "/robots.txt":
+            return httpx.Response(404)
+        if path == "/sitemap.xml":
+            return httpx.Response(200, text="<loc>https://hiringly.ai/sitemaps/positions-1.xml</loc>")
+        if path.startswith("/sitemaps/"):
+            return httpx.Response(200, text=sitemap)
+        opened.append(path.rsplit("-", 1)[1])
+        return httpx.Response(404) if path.endswith("aaaaa6") else httpx.Response(200, text=ad)
+
+    source = hiringly.HiringlySource({"min_interval": 0, "extra_slug_words": ["developer"], "skip_slug_words": ["senior"]})
+    ctx = SourceContext(http=_client(handler), keywords=["ai", "ml"], known_ids={"aaaaa5"})
+    jobs = asyncio.run(source.fetch(ctx))
+    assert opened == ["aaaaa2", "aaaaa6", "aaaaa1"]  # AI titles first; a removed ad does not stop the run
+    assert [j.source_id for j in jobs] == ["aaaaa2", "aaaaa1"]
+    assert jobs[0].title == "AI Engineer | vymyšlená pozice" and jobs[0].company == "" and jobs[0].location == "Praha"
+
+
+def test_linkedin_keeps_what_it_read_before_429():
+    search = (FIX / "linkedin_search.html").read_text()
+    asked = []
+
+    def handler(request):
+        if "seeMoreJobPostings" in request.url.path:
+            asked.append(dict(request.url.params))
+            return httpx.Response(200, text=search) if len(asked) == 1 else httpx.Response(404)
+        return httpx.Response(200, text=(FIX / "linkedin_detail.html").read_text())
+
+    source = linkedin.LinkedInSource({"queries": ["MLOps"], "entry_queries": ["AI"], "min_interval": 0})
+    jobs = asyncio.run(source.fetch(SourceContext(http=_client(handler))))
+    assert [j.source_id for j in jobs] == ["4000000001", "4000000002"]
+    assert "f_E" not in asked[0] and asked[1]["f_E"] == "1,2"
