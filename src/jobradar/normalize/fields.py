@@ -92,12 +92,17 @@ _YEARS = re.compile(
     r"(?:years?|yrs?|roky|roku|rok|let)\b"
 )
 _EXPERIENCE = re.compile(r"experience|\bexp\b|praxe|praxi|zkusenost|zkusenosti")
+# "3-5 years of relevant professional, hands-on software development experience": the word comes late.
+_OF_EXPERIENCE = re.compile(r"^ of [^.;:!?•]{0,90}?\bexperience\b")
+# Where the phrase around the number ends: a sentence, a list item, a heading.
+_BREAK = re.compile(r"[.,;:!?•]| [-–] ")
+_ITEM_START = re.compile(r"(?:[•:]|(?:^| )[-–*])\s*$")
 # "up to 2 years", "do 2 let", "within 2 years", "2 years old": not a requirement.
 _NOT_REQUIRED = re.compile(r"(?:up to|within|do|az|after|po|in the next|behem|max\.?|maximalne|maximum|nejvyse|at most)\s*$")
 # "nemusis mit roky praxe", "you don't need 5 years": the employer says it is not a condition.
 _WAIVED = re.compile(r"\b(?:nemusi\w*|necekame|nevyzadujeme|neni (?:nutn|podmink)\w*|not (?:required|necessary|expect\w*)|(?:do not|don't|no) need)\b[^.;!?]*$")
 # "at least 4 years", "aspon 4 roky": a condition even without the word "experience" nearby.
-_AT_LEAST = re.compile(r"(?:at least|minimum(?: of)?|min\.?|minimalne|alespon|aspon)\s*$")
+_AT_LEAST = re.compile(r"(?:at least|minimum(?: of)?|min\.?|minimalne|alespon|aspon|nejmene|nejmin)\s*$")
 # "10+ years on the market", "min. 2 years contract", "we have built software for 10+ years": not about the applicant.
 _NOT_APPLICANT_AFTER = re.compile(r"\b(?:trhu|market|business|histor\w*|tradic\w*|spoluprac\w*|contract|kontrakt\w*|smlouv\w*|studi\w*|old)\b")
 _NOT_APPLICANT_BEFORE = re.compile(r"\b(?:we|us|our|we've|jsme|nas|nase|firma|company|mame|pusobi\w*|vyvijime|already|uz|over|pres)\b")
@@ -113,21 +118,25 @@ def required_years(description: str) -> int | None:
     """Years of experience the vacancy asks for (the largest lower bound), or None when it names none.
 
     Counts numbers next to an experience word ("2+ years of experience", "min. 3 roky praxe"), lower
-    bounds without one ("10+ let", "aspon 4 roky na produkcnich systemech") and "several years of experience".
+    bounds without one ("10+ let", "aspon 4 roky na produkcnich systemech"), list items that start with
+    a range ("• 2-4 roky v oboru") and "several years of experience".
     """
     text = " ".join(fold(description[:8000]).split())
     found: list[int] = []
     for hit in _YEARS.finditer(text):
-        before, after = text[max(0, hit.start() - 50):hit.start()], text[hit.end():hit.end() + 60]
+        before, after = text[max(0, hit.start() - 50):hit.start()], text[hit.end():hit.end() + 110]
         if _NOT_REQUIRED.search(before) or _WAIVED.search(before) or "old" in after[:5]:
             continue
         # The experience word belongs to the same phrase: no sentence break or comma in between.
         later = _EXPERIENCE.search(after[:40])
         earlier = [m for m in _EXPERIENCE.finditer(before[-35:])]
         near = (later and not re.search(r"[.,;!?]", after[:later.start()])) or \
-            (earlier and not re.search(r"[.;!?]", before[-35:][earlier[-1].end():]))
-        lower_bound = ("+" in hit.group(0) or _AT_LEAST.search(before)) and \
-            not _NOT_APPLICANT_AFTER.search(after[:40]) and not _NOT_APPLICANT_BEFORE.search(before[-35:])
+            (earlier and not re.search(r"[.;!?]", before[-35:][earlier[-1].end():])) or \
+            (_OF_EXPERIENCE.search(after) and not _NOT_APPLICANT_BEFORE.search(before[-20:]))
+        # Only the words of the same phrase tell whose years these are: "Who we're looking for: 5+ years building…".
+        lower_bound = ("+" in hit.group(0) or _AT_LEAST.search(before) or (hit.group(2) and _ITEM_START.search(before))) and \
+            not _NOT_APPLICANT_AFTER.search(_BREAK.split(after[:40])[0]) and \
+            not _NOT_APPLICANT_BEFORE.search(_BREAK.split(before[-35:])[-1])
         word = hit.group(1)
         years = int(word) if word.isdigit() else _NUMBER_WORDS[word]
         if (near or lower_bound) and years <= 15:  # "20 years on the market" is about the company

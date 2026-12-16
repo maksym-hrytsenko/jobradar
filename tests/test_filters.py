@@ -158,6 +158,22 @@ def test_required_years():
     assert required_years("S klienty pracujeme už několik let a máme zkušenosti.") is None
 
 
+def test_required_years_in_longer_phrases():
+    from jobradar.normalize.fields import required_years
+    assert required_years("We're looking for an engineer with 3 to 5 years of professional developer experience, "
+                          "including experience working on AI solutions.") == 3
+    assert required_years("3–5 years of relevant professional software development experience") == 3
+    assert required_years("You bring 3 to 5 years of professional, hands-on developer experience") == 3
+    # "We" of the heading is not about the years of the list item after it.
+    assert required_years("Who we're looking for:\n• 5+ years building real software") == 5
+    assert required_years("- praxe v oboru vývoje informačních systémů min. 5 let\n- znalost business procesů") == 5
+    assert required_years("- zkušenost na obdobné pozici nejméně 3 roky (service management)") == 3
+    assert required_years("Co bys měl/a mít\n• 2–4 roky v marketingu, ideálně B2B.") == 2
+    assert required_years("We bring 10 years of combined hands-on industry knowledge and experience.") is None
+    assert required_years("Delivery takes 2-3 years.") is None
+    assert required_years("Recharge break - after every 5 years of employment you get 20 days.") is None
+
+
 def test_experience_above_limit_is_filtered():
     text = "Requirements: 3+ years of experience in Python and machine learning."
     v = match(job("Junior ML Engineer", description=text), Preferences())
