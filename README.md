@@ -11,7 +11,7 @@ A personal Telegram bot that collects job vacancies from Czech job sites, normal
 - **De-duplicates** across sites: the same vacancy from two sites arrives as one message marked "also on: …".
 - **Filters** by topic and role words in the title, a tech-stack rule for the description, exclusions, levels (also when only the text names them: "As a Senior Engineer, you will…", "10+ years"), cities, remote work and language. Every verdict has a reason (`match`, `exclude:senior`, `data-stack`…), so a wrong decision is easy to trace and turn into a test.
 - **Delivers** a digest at set times (or each vacancy at once), with quiet hours; a vacancy is never sent twice.
-- **Feedback buttons:** 👍 saves the vacancy to `/liked` and removes the card, 👎 removes it; the chat holds only unchecked vacancies.
+- **Feedback buttons:** 👍 saves the vacancy to `/liked`, 👎 marks it as not interesting. The card first shrinks to one line where the decision can still be changed or undone; the next decision deletes it, so the chat holds only unchecked vacancies.
 - **Statistics per site** (`/stats`): sent, queued, collected, dropped for level or experience, liked and disliked. **Skill ranking** (`/skills`): in how many liked and matching vacancies each skill is named.
 - **Translation on demand** (DeepL Free or Claude Haiku) with a cache and a daily cost budget; every paid call is logged.
 

@@ -7,7 +7,7 @@ import logging
 from datetime import UTC, datetime, timedelta
 from html import escape
 
-from ..delivery.formatter import format_job, job_keyboard
+from ..delivery.formatter import collapsed_card, collapsed_keyboard, format_job, job_keyboard
 from ..delivery.notifier import Notifier
 from ..delivery.telegram import TelegramClient, TelegramError, split_text
 from ..filters import match
@@ -24,6 +24,8 @@ from ..storage import Database
 from ..translate import DEEPL_TARGET, TranslationError, Translator
 from . import menu
 from .texts import t
+
+COLLAPSED_KEY = "collapsed_card"  # the shrunk card that the next decision deletes
 
 log = logging.getLogger(__name__)
 
@@ -587,28 +589,48 @@ class BotHandlers:
             return
         job_id = int(raw_id)
         if action in ("like", "dislike"):
-            decision = "interested" if action == "like" else "not_interested"
-            self.db.set_decision(job_id, decision)
-            # Either decision removes the card, so the chat holds only unchecked vacancies;
-            # liked ones stay in /liked. Telegram allows deleting for 48 hours,
-            # older cards only get the marked button.
-            if message.get("message_id"):
-                if await self.tg.delete_message(self.owner_id, message["message_id"]):
-                    await self.tg.answer_callback(
-                        cq["id"], t(lang, "liked_removed" if action == "like" else "disliked_removed"))
-                    return
-            await self.tg.answer_callback(cq["id"], t(lang, "liked_saved" if action == "like" else "disliked_saved"))
-            if message.get("message_id"):
-                await self.tg.edit_reply_markup(
-                    self.owner_id, message["message_id"],
-                    job_keyboard(job_id, lang, decision, self.translator.enabled),
-                )
+            await self._decide(cq, prefs, job_id, "interested" if action == "like" else "not_interested")
+            return
+        if action == "undo":
+            await self._undo(cq, prefs, job_id)
             return
         if action == "tr":
             await self.tg.answer_callback(cq["id"], t(lang, "translating"))
             self._spawn(self.translate(job_id, prefs, message.get("message_id")))
             return
         await self.tg.answer_callback(cq["id"])
+
+    # A decided card first shrinks to one line with buttons to change or undo the decision;
+    # the next decision on another card deletes it, so the chat holds only unchecked vacancies.
+    # Telegram allows deleting for 48 hours: an older shrunk card simply stays.
+
+    async def _decide(self, cq: dict, prefs: Preferences, job_id: int, decision: str) -> None:
+        lang = prefs.ui_language
+        self.db.set_decision(job_id, decision)
+        message_id = (cq.get("message") or {}).get("message_id")
+        collapsed = self.db.get_setting(COLLAPSED_KEY)
+        if collapsed and collapsed.get("message_id") != message_id:
+            await self.tg.delete_message(self.owner_id, collapsed["message_id"])
+            self.db.set_setting(COLLAPSED_KEY, None)
+        job = self.db.get_job(job_id)
+        if message_id and job is not None:
+            await self.tg.edit_message(self.owner_id, message_id, collapsed_card(job, lang, decision),
+                                       collapsed_keyboard(job_id, lang, decision))
+            self.db.set_setting(COLLAPSED_KEY, {"message_id": message_id, "job_id": job_id})
+        await self.tg.answer_callback(cq["id"], t(lang, "liked_saved" if decision == "interested" else "disliked_saved"))
+
+    async def _undo(self, cq: dict, prefs: Preferences, job_id: int) -> None:
+        lang = prefs.ui_language
+        self.db.clear_decision(job_id)
+        message_id = (cq.get("message") or {}).get("message_id")
+        collapsed = self.db.get_setting(COLLAPSED_KEY)
+        if collapsed and collapsed.get("message_id") == message_id:
+            self.db.set_setting(COLLAPSED_KEY, None)
+        job = self.db.get_job(job_id)
+        if message_id and job is not None:
+            await self.tg.edit_message(self.owner_id, message_id, format_job(job, lang, prefs.format),
+                                       job_keyboard(job_id, lang, None, self.translator.enabled))
+        await self.tg.answer_callback(cq["id"], t(lang, "decision_undone"))
 
     async def _show(self, prefs: Preferences, limit: int | None) -> None:
         if not await self.notifier.deliver(prefs, limit):

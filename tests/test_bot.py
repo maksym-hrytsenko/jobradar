@@ -136,35 +136,73 @@ def _store_job(db):
     return db.pending()[0]
 
 
-def test_feedback_buttons_store_decision(db, tg):
+def _store_jobs(db, count):
+    titles = ["ML Engineer", "Python Engineer", "MLOps Engineer"]
+    ingest(db, [RawJob(source="t", source_id=str(i), url=f"https://e/{i}", title=titles[i], company=f"Company {i}",
+                       description="Budete vyvíjet modely strojového učení pro naše zákazníky. " * 5)
+                for i in range(count)],
+           Preferences(include=["engineer"], exclude=[]))
+    return db.pending()
+
+
+def _press(bot, data, message_id, update_id=3):
+    cq = {"id": f"c{update_id}", "from": {"id": OWNER}, "data": data,
+          "message": {"message_id": message_id, "chat": {"type": "private"}}}
+    run(bot.handle_update({"update_id": update_id, "callback_query": cq}))
+
+
+def test_decision_shrinks_card_and_can_be_changed(db, tg):
     bot = make_bot(db, tg)
     job_id = _store_job(db)
-    cq = {"id": "c1", "from": {"id": OWNER}, "data": f"like:{job_id}",
-          "message": {"message_id": 5, "chat": {"type": "private"}}}
-    run(bot.handle_update({"update_id": 3, "callback_query": cq}))
+    _press(bot, f"like:{job_id}", 5)
     assert db.get_decision(job_id) == "interested"
-    assert tg.deleted == [5]  # a liked card leaves the chat too: it lives in /liked
-    assert tg.callbacks[-1][1] == "Збережено в /liked і прибрано з чату"
+    assert tg.deleted == []  # not gone yet: shrunk to one line
+    shrunk = tg.edits[-1]
+    assert shrunk["message_id"] == 5 and "ML Engineer" in shrunk["text"] and shrunk["text"].startswith("✅")
+    data = [b["callback_data"] for row in shrunk["reply_markup"]["inline_keyboard"] for b in row]
+    assert data == [f"like:{job_id}", f"dislike:{job_id}", f"undo:{job_id}"]
+    assert tg.callbacks[-1][1] == "Збережено: цікавить"
     run(bot.handle_update(msg("/liked")))
     assert "ML Engineer" in tg.sent[-1]["text"]
-    run(bot.handle_update({"update_id": 4, "callback_query": {**cq, "data": f"dislike:{job_id}"}}))
+    _press(bot, f"dislike:{job_id}", 5, update_id=4)  # changing the mind on the same card
     assert db.get_decision(job_id) == "not_interested"
-    assert tg.deleted == [5, 5]
-    assert tg.callbacks[-1][1] == "Прибрано: не цікавить"
+    assert tg.deleted == [] and tg.edits[-1]["text"].startswith("✖️")
     run(bot.handle_update(msg("/liked")))
     assert "Поки немає" in tg.sent[-1]["text"]
 
 
-def test_dislike_keeps_card_when_telegram_refuses_delete(db, tg):
+def test_next_decision_deletes_the_shrunk_card(db, tg):
+    bot = make_bot(db, tg)
+    first, second = _store_jobs(db, 2)
+    _press(bot, f"like:{first}", 5)
+    _press(bot, f"dislike:{second}", 6, update_id=4)
+    assert tg.deleted == [5]
+    assert db.get_setting("collapsed_card") == {"message_id": 6, "job_id": second}
+    assert db.get_decision(first) == "interested"
+
+
+def test_undo_restores_full_card(db, tg):
     bot = make_bot(db, tg)
     job_id = _store_job(db)
+    _press(bot, f"dislike:{job_id}", 5)
+    _press(bot, f"undo:{job_id}", 5, update_id=4)
+    assert db.get_decision(job_id) is None
+    assert db.get_setting("collapsed_card") is None
+    restored = tg.edits[-1]
+    assert restored["message_id"] == 5 and "🏢" in restored["text"]
+    data = [b["callback_data"] for row in restored["reply_markup"]["inline_keyboard"] for b in row]
+    assert f"undo:{job_id}" not in data and f"like:{job_id}" in data
+    assert tg.callbacks[-1][1] == "Рішення скасовано"
+
+
+def test_old_shrunk_card_stays_when_telegram_refuses_delete(db, tg):
+    bot = make_bot(db, tg)
+    first, second = _store_jobs(db, 2)
+    _press(bot, f"like:{first}", 5)
     tg.can_delete = False
-    cq = {"id": "c1", "from": {"id": OWNER}, "data": f"dislike:{job_id}",
-          "message": {"message_id": 7, "chat": {"type": "private"}}}
-    run(bot.handle_update({"update_id": 3, "callback_query": cq}))
-    assert db.get_decision(job_id) == "not_interested"
+    _press(bot, f"like:{second}", 6, update_id=4)
     assert tg.deleted == []
-    assert tg.markups and tg.markups[-1][0] == 7
+    assert db.get_setting("collapsed_card")["message_id"] == 6
 
 
 def test_translate_button_is_cached(db, tg):

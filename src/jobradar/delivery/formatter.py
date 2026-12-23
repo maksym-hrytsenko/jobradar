@@ -82,6 +82,19 @@ def format_job(job: Job, lang: str, fmt: str = "full") -> str:
     return "\n".join(lines)
 
 
+def collapsed_card(job: Job, lang: str, decision: str) -> str:
+    """A decided card shrunk to one line: the decision mark, then the title and company."""
+    mark = t(lang, "btn_liked" if decision == "interested" else "btn_disliked")
+    return f"{mark} · {format_job(job, lang, 'short')}"
+
+
+def collapsed_keyboard(job_id: int, lang: str, decision: str) -> dict:
+    """Buttons of a shrunk card: switch the decision, or undo it and get the full card back."""
+    rows = job_keyboard(job_id, lang, decision, translate=False)["inline_keyboard"]
+    rows.append([{"text": t(lang, "btn_undo"), "callback_data": f"undo:{job_id}"}])
+    return {"inline_keyboard": rows}
+
+
 def format_compact_list(jobs: list[Job]) -> list[tuple[str, list[int]]]:
     """Overflow of a big digest: one line per job, packed into as few messages as possible.
 
