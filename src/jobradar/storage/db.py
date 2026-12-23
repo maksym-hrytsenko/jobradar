@@ -102,6 +102,13 @@ SCHEMA = [
         PRIMARY KEY (day, provider)
     );
     """,
+    # v2: Úřad práce moved its portal; old vacancy links open a "page does not exist" screen.
+    """
+    UPDATE jobs SET url = 'https://up.gov.cz/volna-mista-v-cr#/volna-mista-detail/' || source_id
+        WHERE source = 'mpsv';
+    UPDATE job_links SET url = 'https://up.gov.cz/volna-mista-v-cr#/volna-mista-detail/' || source_id
+        WHERE source = 'mpsv';
+    """,
 ]
 
 FUZZY_WINDOW_DAYS = 45

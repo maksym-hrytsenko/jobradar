@@ -40,6 +40,8 @@
 
 Схема змінюється лише новою міграцією в `storage/db.py: SCHEMA` (номер у `PRAGMA user_version`).
 
+Міграції: v1 — усі таблиці; v2 — посилання вакансій Úřad práce (`mpsv`) у `jobs.url` і `job_links.url` переписано на нову адресу порталу `up.gov.cz/volna-mista-v-cr#/volna-mista-detail/<id>`.
+
 Корисні запити:
 
 ```sql

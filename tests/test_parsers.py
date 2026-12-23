@@ -65,7 +65,7 @@ def test_mpsv_stream_parser_keeps_only_it(tmp_path):
     assert first.location == "Brno"
     assert first.salary.min == 50000 and first.salary.max == 70000
     assert first.employment == [Employment.FULL_TIME]
-    assert first.url.endswith("/90000001")
+    assert first.url == "https://up.gov.cz/volna-mista-v-cr#/volna-mista-detail/90000001"
     assert second.location == "Moravskoslezský kraj"  # unknown town -> region
     assert second.employment == [Employment.TEMPORARY]
 

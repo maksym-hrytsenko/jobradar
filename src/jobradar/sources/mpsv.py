@@ -25,8 +25,10 @@ from .jsonld import parse_date
 log = logging.getLogger(__name__)
 
 DATA_URL = "https://data.mpsv.cz/od/soubory/volna-mista/volna-mista.json.gz"
-# Public detail page of a vacancy on the Úřad práce portal (single-page app, hash route).
-DETAIL_URL = "https://www.uradprace.cz/web/cz/volna-mista-v-cr#/volne-misto/{portal_id}"
+# Public detail page of a vacancy on the Úřad práce portal (single-page app, hash route). The portal
+# moved to up.gov.cz; its app (/app/volna-mista/) routes details as /volna-mista-detail/:id, and the
+# old #/volne-misto/<id> shows "stránka neexistuje" even for open vacancies. Checked 2026-12-23.
+DETAIL_URL = "https://up.gov.cz/volna-mista-v-cr#/volna-mista-detail/{portal_id}"
 
 IT_ISCO_PREFIXES = ("25", "35", "2120")
 

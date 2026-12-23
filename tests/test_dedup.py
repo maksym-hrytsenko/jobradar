@@ -70,3 +70,34 @@ def test_a_full_text_replaces_a_snippet(db):
     again, new = db.upsert_job(_job("hiringly", "f", "AI Engineer | práce", company="", description=full))
     assert again == job_id and not new
     assert db.get_job(job_id).description == full.strip()
+
+
+def test_migration_moves_old_up_links_to_the_new_portal(tmp_path):
+    import sqlite3
+    from contextlib import closing
+
+    from jobradar.storage import Database
+    from jobradar.storage.db import SCHEMA
+
+    path = tmp_path / "old.db"
+    with closing(sqlite3.connect(path)) as conn:
+        conn.executescript(f"{SCHEMA[0]}; PRAGMA user_version = 1;")
+        old = "https://www.uradprace.cz/web/cz/volna-mista-v-cr#/volne-misto/67158679"
+        for source, sid, url in [("mpsv", "67158679", old), ("jobscz", "7", "https://jobs.cz/rpd/7/")]:
+            conn.execute(
+                """INSERT INTO jobs(dedup_key, company_norm, source, source_id, url, title, company, city, location,
+                       work_mode, level, employment, skills, language, description, extra, first_seen, last_seen)
+                   VALUES (?, 'x', ?, ?, ?, 'T', 'X', '', '', 'unknown', 'unknown', '[]', '[]', 'cs', '', '{}',
+                           '2026-12-01', '2026-12-01')""",
+                (f"x|{sid}", source, sid, url),
+            )
+            conn.execute("INSERT INTO job_links VALUES (?, ?, last_insert_rowid(), ?, '2026-12-01', '2026-12-01')",
+                         (source, sid, url))
+        conn.commit()
+    db = Database(path)
+    try:
+        new = "https://up.gov.cz/volna-mista-v-cr#/volna-mista-detail/67158679"
+        assert [r[0] for r in db.conn.execute("SELECT url FROM jobs ORDER BY id")] == [new, "https://jobs.cz/rpd/7/"]
+        assert db.conn.execute("SELECT url FROM job_links WHERE source='mpsv'").fetchone()[0] == new
+    finally:
+        db.close()
