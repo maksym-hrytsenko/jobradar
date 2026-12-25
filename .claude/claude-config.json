@@ -1,0 +1,18 @@
+{
+  "library": "https://github.com/affaan-m/ECC",
+  "commit": "88e768f59",
+  "items": {
+    "agent:python-reviewer": {
+      "path": ".claude/agents/python-reviewer.md",
+      "from_commit": "88e768f59"
+    },
+    "agent:silent-failure-hunter": {
+      "path": ".claude/agents/silent-failure-hunter.md",
+      "from_commit": "88e768f59"
+    },
+    "rule:python/testing": {
+      "path": ".claude/rules/python-testing.md",
+      "from_commit": "88e768f59"
+    }
+  }
+}
